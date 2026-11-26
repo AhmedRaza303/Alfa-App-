@@ -29,7 +29,9 @@ export const ImageViewerModal: React.FC = () => {
 
   const handleDownload = async () => {
     setDownloading(true);
-    const filename = `campaign-flyer-${currentIndex}.jpg`;
+    const filename =
+      imageViewer.filenames?.[imageViewer.activeIndex] ||
+      `campaign-flyer-${currentIndex}.jpg`;
     await downloadImage(currentImage, filename);
     showToast(`Downloaded ${filename}`, 'success');
     setTimeout(() => setDownloading(false), 1200);

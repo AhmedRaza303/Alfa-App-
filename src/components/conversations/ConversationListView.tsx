@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Conversation, MessageAction } from '../../types';
+import { L } from '../../utils/ui';
 import {
   Search,
   CheckCircle2,
@@ -15,7 +16,8 @@ import {
 } from 'lucide-react';
 
 export const ConversationListView: React.FC = () => {
-  const { conversations, openConversation, getMessageAction, currentUser, setActiveTab } = useApp();
+  const { conversations, openConversation, getMessageAction, currentUser, setActiveTab, language } = useApp();
+  const ui = L(language);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Calculate image posting metrics for each conversation
@@ -77,7 +79,7 @@ export const ConversationListView: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search conversations by marketer or message..."
+            placeholder={ui.searchConversations}
             className="w-full pl-9 pr-9 py-2 bg-slate-100 hover:bg-slate-100/80 focus:bg-white text-xs sm:text-sm text-slate-800 placeholder-slate-400 rounded-xl border border-transparent focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all outline-hidden"
           />
           {searchQuery && (
@@ -150,7 +152,7 @@ export const ConversationListView: React.FC = () => {
                 onClick={() => setSearchQuery('')}
                 className="mt-3 px-3.5 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition-colors cursor-pointer"
               >
-                Clear Search
+                {ui.clearSearch}
               </button>
             )}
           </div>
@@ -199,7 +201,7 @@ export const ConversationListView: React.FC = () => {
                         </h2>
                         {Boolean(conv.unreadCount && conv.unreadCount > 0) && (
                           <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white shadow-2xs">
-                            {conv.unreadCount} unread
+                            {conv.unreadCount} {ui.unread}
                           </span>
                         )}
                       </div>
@@ -228,20 +230,20 @@ export const ConversationListView: React.FC = () => {
 
                         <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/70">
                           <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                          {counts.posted} Posted
+                          {counts.posted} {ui.posted}
                         </span>
 
                         {counts.pending > 0 && (
                           <span className="inline-flex items-center gap-1 font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/70">
                             <Clock className="w-3 h-3 text-blue-600 shrink-0" />
-                            {counts.pending} Pending
+                            {counts.pending} {ui.pending}
                           </span>
                         )}
 
                         {counts.notPosted > 0 && (
                           <span className="inline-flex items-center gap-1 font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70">
                             <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
-                            {counts.notPosted} Need Revision
+                            {counts.notPosted} {ui.needRevision}
                           </span>
                         )}
 

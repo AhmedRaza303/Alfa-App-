@@ -142,11 +142,8 @@ Admin reviews request → Approve / Reject
 2. Upload profile photo (optional; JPG/PNG/WEBP, max 5MB).
 3. Enter **Name** (required, min 2 chars).
 4. Enter **Instagram** handle (optional).
-5. Select **Preferred Flyer Language** (`en` / `es`).
-6. Select **Preferred Flyer Category** from dropdown:
-   - Work Injury
-   - Car Accident
-7. Tap **Continue**.
+5. Select **Preferred Flyer Language** (`en` / `es` / `both`).
+6. Tap **Continue**.
 
 #### Step 2 — Account & location
 

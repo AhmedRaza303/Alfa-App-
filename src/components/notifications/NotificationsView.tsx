@@ -1,10 +1,8 @@
 import React, { useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { NotificationItem, NotificationType } from '../../types';
-import {
-  formatNotificationWhen,
-  notificationCategoryLabel
-} from '../../utils/notifications';
+import { formatNotificationWhen } from '../../utils/notifications';
+import { L, localizePhrase } from '../../utils/ui';
 import {
   Bell,
   CheckCircle2,
@@ -24,11 +22,14 @@ export const NotificationsView: React.FC = () => {
     markNotificationAsRead,
     markAllNotificationsAsRead,
     openConversation,
+    openTicket,
     unreadNotificationCount,
     setActiveTab,
-    currentUser
+    currentUser,
+    language
   } = useApp();
 
+  const ui = L(language);
   const isMarketer = currentUser?.role === 'Marketer';
 
   const sections = useMemo(() => {
@@ -51,6 +52,8 @@ export const NotificationsView: React.FC = () => {
         return <RefreshCw className="w-4 h-4 text-indigo-600" />;
       case 'lead_update':
         return <ClipboardList className="w-4 h-4 text-sky-600" />;
+      case 'ticket_message':
+        return <MessageSquare className="w-4 h-4 text-blue-700" />;
       case 'team_application':
         return <Users className="w-4 h-4 text-violet-600" />;
       case 'approval_update':
@@ -78,6 +81,8 @@ export const NotificationsView: React.FC = () => {
         return 'bg-indigo-50 border-indigo-200';
       case 'lead_update':
         return 'bg-sky-50 border-sky-200';
+      case 'ticket_message':
+        return 'bg-blue-50 border-blue-200';
       case 'team_application':
         return 'bg-violet-50 border-violet-200';
       default:
@@ -85,17 +90,49 @@ export const NotificationsView: React.FC = () => {
     }
   };
 
+  const categoryLabel = (type: NotificationType) => {
+    switch (type) {
+      case 'new_message':
+      case 'message':
+      case 'content_required':
+        return ui.notifNewMessage;
+      case 'message_update':
+        return ui.notifUpdate;
+      case 'lead_update':
+        return ui.notifLead;
+      case 'ticket_message':
+        return ui.notifComments;
+      case 'team_application':
+        return ui.notifTeam;
+      case 'approval_update':
+        return ui.notifAccount;
+      case 'posted':
+        return ui.notifPosted;
+      case 'not_posted':
+        return ui.notifRevision;
+      case 'action_reminder':
+        return ui.notifReminder;
+      default:
+        return ui.notifAlert;
+    }
+  };
+
   const actionHint = (item: NotificationItem): string | null => {
-    if (item.conversationId || item.messageId) return 'Open in Chats →';
-    if (item.leadId) return 'Open in Leads →';
-    if (item.type === 'team_application' || item.relatedUserId) return 'Open Referrals →';
-    if (item.type === 'approval_update') return 'Open Profile →';
+    if (item.ticketId) return ui.openComments;
+    if (item.conversationId || item.messageId) return ui.openChats;
+    if (item.leadId) return ui.openLeads;
+    if (item.type === 'team_application' || item.relatedUserId) return ui.openReferrals;
+    if (item.type === 'approval_update') return ui.openProfile;
     return null;
   };
 
   const handleNotificationClick = (item: NotificationItem) => {
     if (!item.read) markNotificationAsRead(item.id);
 
+    if (item.ticketId) {
+      openTicket(item.ticketId);
+      return;
+    }
     if (item.conversationId) {
       openConversation(item.conversationId, item.messageId);
       return;
@@ -114,7 +151,7 @@ export const NotificationsView: React.FC = () => {
   };
 
   const renderRow = (item: NotificationItem) => {
-    const when = formatNotificationWhen(item.createdAt, item.timestamp);
+    const when = formatNotificationWhen(item.createdAt, item.timestamp, language);
     const hint = actionHint(item);
 
     return (
@@ -140,14 +177,14 @@ export const NotificationsView: React.FC = () => {
           <div className="flex items-start justify-between gap-2 mb-0.5">
             <div className="min-w-0">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {notificationCategoryLabel(item.type)}
+                {categoryLabel(item.type)}
               </span>
               <h3
                 className={`text-xs sm:text-sm truncate ${
                   !item.read ? 'font-bold text-slate-900' : 'font-semibold text-slate-700'
                 }`}
               >
-                {item.title}
+                {localizePhrase(item.title, language)}
               </h3>
             </div>
             <span className="text-[10px] text-slate-400 shrink-0 tabular-nums pt-0.5">
@@ -155,7 +192,9 @@ export const NotificationsView: React.FC = () => {
             </span>
           </div>
 
-          <p className="text-xs text-slate-600 leading-relaxed mb-1.5">{item.description}</p>
+          <p className="text-xs text-slate-600 leading-relaxed mb-1.5">
+            {localizePhrase(item.description, language)}
+          </p>
 
           {hint && (
             <span className="inline-flex items-center text-[11px] font-semibold text-blue-600">
@@ -167,12 +206,12 @@ export const NotificationsView: React.FC = () => {
         {!item.read ? (
           <span
             className="w-2 h-2 rounded-full bg-blue-600 shrink-0 mt-2"
-            title="Unread"
-            aria-label="Unread"
+            title={ui.unread}
+            aria-label={ui.unread}
           />
         ) : (
           <span className="text-[9px] font-bold uppercase tracking-wide text-slate-300 shrink-0 mt-1.5">
-            Read
+            {ui.read}
           </span>
         )}
       </button>
@@ -183,11 +222,11 @@ export const NotificationsView: React.FC = () => {
     <div className="flex flex-col h-full bg-slate-50" data-tour="alerts-list">
       <div className="p-4 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
         <div>
-          <span className="text-xs font-bold text-slate-900 block">Alerts</span>
+          <span className="text-xs font-bold text-slate-900 block">{ui.alerts}</span>
           <span className="text-[11px] text-slate-500">
             {unreadNotificationCount > 0
-              ? `${unreadNotificationCount} unread · newest first`
-              : 'All caught up · history stays here'}
+              ? `${unreadNotificationCount} ${ui.alertsUnread}`
+              : ui.alertsCaughtUp}
           </span>
         </div>
 
@@ -198,7 +237,7 @@ export const NotificationsView: React.FC = () => {
             className="min-h-[36px] px-3 py-1.5 text-xs font-bold text-blue-700 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <CheckCheck className="w-4 h-4" />
-            <span>Mark all read</span>
+            <span>{ui.markAllRead}</span>
           </button>
         )}
       </div>
@@ -209,7 +248,7 @@ export const NotificationsView: React.FC = () => {
             <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mb-3 text-slate-400">
               <Bell className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-semibold text-slate-800 mb-1">No alerts yet</h3>
+            <h3 className="text-sm font-semibold text-slate-800 mb-1">{ui.noAlerts}</h3>
             <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
               New messages, lead updates, and team application changes will show up here
               automatically.

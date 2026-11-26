@@ -34,8 +34,7 @@ import {
   POSTAL_CODE_LENGTH,
   CountryInfo
 } from '../../utils/countries';
-import { FlyerLanguage, FlyerCategory } from '../../types';
-import { FLYER_CATEGORIES, getFlyerCategoryLabel } from '../../utils/flyerCategories';
+import { PreferredFlyerLanguage } from '../../types';
 
 type FieldErrors = Partial<
   Record<
@@ -45,8 +44,7 @@ type FieldErrors = Partial<
     | 'phone'
     | 'state'
     | 'city'
-    | 'postalCode'
-    | 'categories',
+    | 'postalCode',
     string
   >
 >;
@@ -64,7 +62,6 @@ export const SignUpView: React.FC = () => {
     setAuthView,
     users,
     t,
-    language,
     pendingReferralCode,
     setPendingReferralCode,
     findReferrerByCode
@@ -94,8 +91,8 @@ export const SignUpView: React.FC = () => {
   const [avatar, setAvatar] = useState<string>('');
   const [name, setName] = useState('');
   const [instagram, setInstagram] = useState('');
-  const [preferredFlyerLanguage, setPreferredFlyerLanguage] = useState<FlyerLanguage>('en');
-  const [preferredFlyerCategories, setPreferredFlyerCategories] = useState<FlyerCategory[]>([]);
+  const [preferredFlyerLanguage, setPreferredFlyerLanguage] =
+    useState<PreferredFlyerLanguage>('en');
 
   // STEP 2
   const [email, setEmail] = useState('');
@@ -218,9 +215,6 @@ export const SignUpView: React.FC = () => {
     if (!cleanName || cleanName.length < 2) {
       nextErrors.name = 'Please enter your full name (minimum 2 characters).';
     }
-    if (preferredFlyerCategories.length === 0) {
-      nextErrors.categories = 'Please select at least one preferred flyer category.';
-    }
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
@@ -288,7 +282,6 @@ export const SignUpView: React.FC = () => {
       company: 'BrandPulse Agency',
       approvalStatus: 'pending',
       preferredFlyerLanguage,
-      preferredFlyerCategories,
       country: selectedCountry.name,
       countryCode: selectedCountry.code,
       state: state.trim(),
@@ -644,57 +637,15 @@ export const SignUpView: React.FC = () => {
               </label>
               <select
                 value={preferredFlyerLanguage}
-                onChange={(e) => setPreferredFlyerLanguage(e.target.value as FlyerLanguage)}
+                onChange={(e) =>
+                  setPreferredFlyerLanguage(e.target.value as PreferredFlyerLanguage)
+                }
                 className={`${inputBase} px-3.5 ${inputOk} cursor-pointer`}
               >
                 <option value="en">English</option>
                 <option value="es">Spanish (Español)</option>
+                <option value="both">Both</option>
               </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                {t.preferredFlyerCategory} <span className="text-rose-500">*</span>
-              </label>
-              <p className="text-[11px] text-slate-500 mb-2">
-                Select one or more niches you want to receive content for.
-              </p>
-              <div
-                className={`flex flex-wrap gap-1.5 p-2.5 rounded-xl border bg-slate-50 ${
-                  fieldErrors.categories ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
-                }`}
-              >
-                {FLYER_CATEGORIES.map((cat) => {
-                  const selected = preferredFlyerCategories.includes(cat.id);
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        setPreferredFlyerCategories((prev) =>
-                          selected ? prev.filter((c) => c !== cat.id) : [...prev, cat.id]
-                        );
-                        setError(null);
-                        clearFieldError('categories');
-                      }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                        selected
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50'
-                      }`}
-                    >
-                      {selected && <Check className="w-3 h-3" />}
-                      {getFlyerCategoryLabel(cat.id, language)}
-                    </button>
-                  );
-                })}
-              </div>
-              {preferredFlyerCategories.length > 0 && (
-                <p className="text-[10px] font-semibold text-slate-500 mt-1.5">
-                  {preferredFlyerCategories.length} selected
-                </p>
-              )}
-              <FieldHint errorMsg={fieldErrors.categories} />
             </div>
 
             <div className="pt-2 flex items-center justify-between gap-3">

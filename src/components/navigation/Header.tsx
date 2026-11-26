@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ShieldCheck, BarChart3, CalendarDays } from 'lucide-react';
+import { L } from '../../utils/ui';
 
 interface HeaderProps {
   title?: string;
@@ -8,33 +9,33 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
-  const { currentUser, activeTab, setActiveTab } = useApp();
+  const { currentUser, activeTab, setActiveTab, t, language } = useApp();
   const isAdmin = currentUser?.role === 'Admin';
 
   const getDefaultTitle = () => {
     switch (activeTab) {
       case 'conversations':
-        return isAdmin ? 'All Marketers / Conversations' : 'Conversations';
+        return isAdmin ? t.allMarketersTitle : t.conversations;
       case 'marketer_requests':
-        return 'Marketer Requests';
+        return t.requestsTitle;
       case 'bulk_sender':
-        return 'Bulk Content Sender';
+        return t.bulkSender;
       case 'content_calendar':
-        return 'Content Calendar';
+        return t.contentCalendar;
       case 'analytics':
-        return 'Analytics';
+        return t.analytics;
       case 'performance':
-        return 'Performance';
+        return t.performance;
       case 'referrals':
-        return 'Referrals';
+        return t.referrals;
       case 'leads':
-        return 'Leads';
+        return t.leads;
       case 'help':
-        return 'Help & FAQ';
+        return t.helpFaq;
       case 'notifications':
-        return 'Notifications';
+        return t.notifications;
       case 'profile':
-        return isAdmin ? 'Admin Profile' : 'Marketer Profile';
+        return isAdmin ? t.adminProfile : t.marketerProfile;
       default:
         return 'MarketPulse';
     }
@@ -43,33 +44,27 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
   const getDefaultSubtitle = () => {
     switch (activeTab) {
       case 'conversations':
-        return isAdmin
-          ? 'Team deliverable queues & posting management'
-          : 'Content delivery & posting queue';
+        return isAdmin ? t.headerConversationsAdmin : t.headerConversationsMarketer;
       case 'marketer_requests':
-        return 'Review pending signups — approve or reject marketers';
+        return t.headerRequests;
       case 'bulk_sender':
-        return 'Broadcast flyers & distribute personalized deliverables';
+        return t.headerBulk;
       case 'content_calendar':
-        return 'Schedule flyers for later send';
+        return t.headerCalendar;
       case 'analytics':
-        return 'Performance, referral tree & marketer leaderboard';
+        return t.headerAnalytics;
       case 'performance':
-        return 'Your posting stats, streak & creative history';
+        return t.headerPerformance;
       case 'referrals':
-        return 'Invite marketers · network & downline';
+        return t.headerReferrals;
       case 'leads':
-        return isAdmin
-          ? 'View-only — all marketer leads'
-          : 'Capture contacts — name, phone, email, accident & notes';
+        return isAdmin ? t.headerLeadsAdmin : t.headerLeadsMarketer;
       case 'help':
-        return 'Guides, FAQs, and tour replay';
+        return t.headerHelp;
       case 'notifications':
-        return 'Activity feed & deliverable alerts';
+        return t.headerNotifications;
       case 'profile':
-        return isAdmin
-          ? 'Administrator credentials & security'
-          : 'Account credentials & settings';
+        return isAdmin ? t.headerProfileAdmin : t.headerProfileMarketer;
       default:
         return '';
     }
@@ -88,7 +83,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
             </h1>
             <span className="hidden xs:inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">
               <ShieldCheck className="w-3 h-3 text-blue-600" />
-              Verified
+              {t.verified}
             </span>
           </div>
           {displaySubtitle && (
@@ -104,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
               type="button"
               onClick={() => setActiveTab('content_calendar')}
               className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-blue-50 text-slate-500 hover:text-blue-600 border border-slate-200 hover:border-blue-200 flex items-center justify-center transition-colors cursor-pointer"
-              title="Content Calendar"
+              title={t.contentCalendar}
             >
               <CalendarDays className="w-4 h-4" />
             </button>
@@ -114,7 +109,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
               type="button"
               onClick={() => setActiveTab('analytics')}
               className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-blue-50 text-slate-500 hover:text-blue-600 border border-slate-200 hover:border-blue-200 flex items-center justify-center transition-colors cursor-pointer"
-              title="Analytics"
+              title={t.analytics}
             >
               <BarChart3 className="w-4 h-4" />
             </button>
@@ -124,14 +119,14 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
               type="button"
               onClick={() => setActiveTab('profile')}
               className="flex items-center gap-2 rounded-xl pl-1 pr-0.5 py-0.5 hover:bg-slate-50 transition-colors cursor-pointer"
-              title="Profile"
+              title={t.profile}
             >
               <div className="text-right hidden sm:block">
                 <span className="text-xs font-bold text-slate-900 block leading-tight">
                   {currentUser.name}
                 </span>
                 <span className="text-[10px] text-slate-500 block">
-                  {currentUser.role || 'Marketer'}
+                  {currentUser.role === 'Admin' ? 'Admin' : L(language).marketer}
                 </span>
               </div>
               <img

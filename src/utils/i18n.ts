@@ -42,7 +42,6 @@ export interface TranslationDict {
   name: string;
   instagramHandle: string;
   preferredFlyerLanguage: string;
-  preferredFlyerCategory: string;
   selectCategory: string;
   workInjury: string;
   carAccident: string;
@@ -174,6 +173,36 @@ export interface TranslationDict {
   tourAlertsListDesc: string;
   skipTour: string;
   stepOf: (current: number, total: number) => string;
+
+  chats: string;
+  stats: string;
+  alerts: string;
+  bulk: string;
+  editProfile: string;
+  security: string;
+  accountInformation: string;
+  role: string;
+  languageAppliesToApp: string;
+  verified: string;
+  adminProfile: string;
+  marketerProfile: string;
+  allMarketersTitle: string;
+  contentCalendar: string;
+  helpFaq: string;
+  headerConversationsAdmin: string;
+  headerConversationsMarketer: string;
+  headerRequests: string;
+  headerBulk: string;
+  headerCalendar: string;
+  headerAnalytics: string;
+  headerPerformance: string;
+  headerReferrals: string;
+  headerLeadsAdmin: string;
+  headerLeadsMarketer: string;
+  headerHelp: string;
+  headerNotifications: string;
+  headerProfileAdmin: string;
+  headerProfileMarketer: string;
 }
 
 const en: TranslationDict = {
@@ -215,7 +244,6 @@ const en: TranslationDict = {
   name: 'Name',
   instagramHandle: 'Instagram Handle',
   preferredFlyerLanguage: 'Preferred Flyer Language',
-  preferredFlyerCategory: 'Preferred Flyer Category',
   selectCategory: 'Select category',
   workInjury: 'Work Injury',
   carAccident: 'Car Accident',
@@ -331,7 +359,7 @@ const en: TranslationDict = {
     'Tap New lead to add a contact. Search and filter by submission status or accident type.',
   tourLeadsListTitle: 'Your leads list',
   tourLeadsListDesc:
-    'Each card shows status. Edit or delete within 24 hours; after that the lead locks.',
+    'Each card shows status. After you submit a lead, it cannot be edited or deleted.',
   tourNavStatsTitle: 'Stats tab',
   tourNavStatsDesc: 'Open Stats to see how your posting and lead activity are performing.',
   tourStatsOverviewTitle: 'Your performance dashboard',
@@ -351,7 +379,37 @@ const en: TranslationDict = {
   tourAlertsListDesc:
     'Tap an alert to jump to the related chat or action. Use Mark all read to clear the badge.',
   skipTour: 'Skip',
-  stepOf: (current, total) => `Step ${current} of ${total}`
+  stepOf: (current, total) => `Step ${current} of ${total}`,
+
+  chats: 'Chats',
+  stats: 'Stats',
+  alerts: 'Alerts',
+  bulk: 'Bulk',
+  editProfile: 'Edit Profile',
+  security: 'Security',
+  accountInformation: 'Account Information',
+  role: 'Role',
+  languageAppliesToApp: 'Used across the whole app.',
+  verified: 'Verified',
+  adminProfile: 'Admin Profile',
+  marketerProfile: 'Marketer Profile',
+  allMarketersTitle: 'All Marketers / Conversations',
+  contentCalendar: 'Content Calendar',
+  helpFaq: 'Help & FAQ',
+  headerConversationsAdmin: 'Team deliverable queues & posting management',
+  headerConversationsMarketer: 'Content delivery & posting queue',
+  headerRequests: 'Review pending signups — approve or reject marketers',
+  headerBulk: 'Broadcast flyers & distribute personalized deliverables',
+  headerCalendar: 'Schedule flyers for later send',
+  headerAnalytics: 'Performance, referral tree & marketer leaderboard',
+  headerPerformance: 'Your posting stats, streak & creative history',
+  headerReferrals: 'Invite marketers · network & downline',
+  headerLeadsAdmin: 'View-only — all marketer leads',
+  headerLeadsMarketer: 'Capture contacts — name, phone, email, accident, notes & attachments',
+  headerHelp: 'Guides, FAQs, and tour replay',
+  headerNotifications: 'Activity feed & deliverable alerts',
+  headerProfileAdmin: 'Administrator credentials & security',
+  headerProfileMarketer: 'Account credentials & settings'
 };
 
 const es: TranslationDict = {
@@ -393,7 +451,6 @@ const es: TranslationDict = {
   name: 'Nombre',
   instagramHandle: 'Usuario de Instagram',
   preferredFlyerLanguage: 'Idioma Preferido de Folletos',
-  preferredFlyerCategory: 'Categoría Preferida de Folletos',
   selectCategory: 'Seleccionar categoría',
   workInjury: 'Accidente Laboral',
   carAccident: 'Accidente de Auto',
@@ -440,7 +497,7 @@ const es: TranslationDict = {
   analytics: 'Analítica',
   performance: 'Rendimiento',
   referrals: 'Referidos',
-  leads: 'Leads',
+  leads: 'Prospectos',
   help: 'Ayuda',
   notifications: 'Notificaciones',
   profile: 'Perfil',
@@ -509,7 +566,7 @@ const es: TranslationDict = {
     'Toca New lead para agregar. Busca y filtra por estado de envío o tipo de accidente.',
   tourLeadsListTitle: 'Lista de leads',
   tourLeadsListDesc:
-    'Cada tarjeta muestra el estado. Edita o elimina dentro de 24 horas; luego se bloquea.',
+    'Cada tarjeta muestra el estado. Después de enviar un lead, no se puede editar ni eliminar.',
   tourNavStatsTitle: 'Pestaña Stats',
   tourNavStatsDesc: 'Abre Stats para ver el rendimiento de publicaciones y leads.',
   tourStatsOverviewTitle: 'Tu panel de rendimiento',
@@ -529,7 +586,37 @@ const es: TranslationDict = {
   tourAlertsListDesc:
     'Toca una alerta para ir al chat o acción. Usa Marcar todo leído para limpiar el badge.',
   skipTour: 'Omitir',
-  stepOf: (current, total) => `Paso ${current} de ${total}`
+  stepOf: (current, total) => `Paso ${current} de ${total}`,
+
+  chats: 'Mensajes',
+  stats: 'Estadísticas',
+  alerts: 'Alertas',
+  bulk: 'Masivo',
+  editProfile: 'Editar perfil',
+  security: 'Seguridad',
+  accountInformation: 'Información de la cuenta',
+  role: 'Rol',
+  languageAppliesToApp: 'Se usa en toda la aplicación.',
+  verified: 'Verificado',
+  adminProfile: 'Perfil de administrador',
+  marketerProfile: 'Perfil del asesor',
+  allMarketersTitle: 'Asesores / Conversaciones',
+  contentCalendar: 'Calendario de contenido',
+  helpFaq: 'Ayuda y preguntas',
+  headerConversationsAdmin: 'Colas de entregas y gestión de publicaciones',
+  headerConversationsMarketer: 'Entrega de contenido y cola de publicación',
+  headerRequests: 'Revisa registros pendientes — aprueba o rechaza',
+  headerBulk: 'Envía folletos y reparte contenido personalizado',
+  headerCalendar: 'Programa folletos para enviar después',
+  headerAnalytics: 'Rendimiento, red de referidos y ranking',
+  headerPerformance: 'Tus estadísticas, racha e historial',
+  headerReferrals: 'Invita asesores · red y equipo',
+  headerLeadsAdmin: 'Solo lectura — leads de todos los asesores',
+  headerLeadsMarketer: 'Captura contactos — nombre, teléfono, email, accidente y notas',
+  headerHelp: 'Guías, preguntas y recorrido',
+  headerNotifications: 'Actividad y alertas de entregas',
+  headerProfileAdmin: 'Credenciales y seguridad del administrador',
+  headerProfileMarketer: 'Credenciales y ajustes de la cuenta'
 };
 
 export const translations: Record<AppLanguage, TranslationDict> = { en, es };

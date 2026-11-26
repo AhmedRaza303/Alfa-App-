@@ -21,7 +21,8 @@ import {
   Languages,
   CalendarRange
 } from 'lucide-react';
-import { getFlyerCategoryLabel } from '../../utils/flyerCategories';
+import { getFlyerCategoryLabel, isLeadType } from '../../utils/flyerCategories';
+import { L } from '../../utils/ui';
 
 type DateRangeKey = 'all' | 'today' | '7d' | '30d' | 'month';
 
@@ -124,9 +125,13 @@ function categoryBucket(m: Message): 'flyer' | 'personalized' | 'others' {
 
 /** Pure SVG donut — no chart library */
 function DonutChart({
-  segments
+  segments,
+  centerLabel = 'received',
+  emptyLabel = 'items'
 }: {
   segments: { key: string; value: number; color: string; label: string }[];
+  centerLabel?: string;
+  emptyLabel?: string;
 }) {
   const total = segments.reduce((s, x) => s + x.value, 0);
   const size = 148;
@@ -150,7 +155,7 @@ function DonutChart({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <p className="text-lg font-extrabold text-slate-300">0</p>
-          <p className="text-[9px] font-bold uppercase text-slate-400">items</p>
+          <p className="text-[9px] font-bold uppercase text-slate-400">{emptyLabel}</p>
         </div>
       </div>
     );
@@ -184,7 +189,7 @@ function DonutChart({
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
         <p className="text-xl font-extrabold text-slate-900 tabular-nums leading-none">{total}</p>
         <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-0.5">
-          received
+          {centerLabel}
         </p>
       </div>
     </div>
@@ -205,6 +210,14 @@ export const PerformanceHistoryView: React.FC = () => {
     openLeadsWithAccidentType
   } = useApp();
   const { isExpandedShell } = useShellLayout();
+  const ui = L(language);
+  const dateRanges = [
+    { key: 'all' as DateRangeKey, label: ui.allTime },
+    { key: 'today' as DateRangeKey, label: ui.today },
+    { key: '7d' as DateRangeKey, label: ui.days7 },
+    { key: '30d' as DateRangeKey, label: ui.days30 },
+    { key: 'month' as DateRangeKey, label: ui.thisMonth }
+  ];
   const [dateRange, setDateRange] = useState<DateRangeKey>('all');
 
   const data = useMemo(() => {
@@ -276,6 +289,7 @@ export const PerformanceHistoryView: React.FC = () => {
 
     const leadTypeMap = new Map<FlyerCategory, number>();
     for (const lead of myLeads) {
+      if (!isLeadType(lead.accidentType)) continue;
       leadTypeMap.set(lead.accidentType, (leadTypeMap.get(lead.accidentType) || 0) + 1);
     }
     const leadTypes = Array.from(leadTypeMap.entries())
@@ -319,7 +333,7 @@ export const PerformanceHistoryView: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center h-full p-6 text-center bg-slate-50">
         <TrendingUp className="w-10 h-10 text-slate-300 mb-3" />
-        <p className="text-sm font-bold text-slate-800">Marketer view only</p>
+        <p className="text-sm font-bold text-slate-800">{ui.marketerOnly}</p>
         <button
           type="button"
           onClick={() => setActiveTab('conversations')}
@@ -340,7 +354,7 @@ export const PerformanceHistoryView: React.FC = () => {
   const statusRows = [
     {
       key: 'pending' as const,
-      label: 'Pending',
+      label: ui.pending,
       count: data.pending,
       pct: data.pendingPct,
       Icon: Clock,
@@ -349,7 +363,7 @@ export const PerformanceHistoryView: React.FC = () => {
     },
     {
       key: 'not_posted' as const,
-      label: 'Revision Requested',
+      label: ui.revisionRequested,
       count: data.notPosted,
       pct: data.notPostedPct,
       Icon: AlertTriangle,
@@ -358,7 +372,7 @@ export const PerformanceHistoryView: React.FC = () => {
     },
     {
       key: 'language_requested' as const,
-      label: 'Language Requested',
+      label: ui.languageRequested,
       count: data.languageRequested,
       pct: data.languageRequestedPct,
       Icon: Languages,
@@ -367,7 +381,7 @@ export const PerformanceHistoryView: React.FC = () => {
     },
     {
       key: 'posted' as const,
-      label: 'Posted',
+      label: ui.posted,
       count: data.posted,
       pct: data.postedPct,
       Icon: CheckCircle2,
@@ -379,7 +393,7 @@ export const PerformanceHistoryView: React.FC = () => {
   const categorySegments = [
     {
       key: 'flyer',
-      label: 'Flyers',
+      label: ui.flyers,
       value: data.byCategory.flyer,
       pct: data.flyerPct,
       color: '#3b82f6',
@@ -388,7 +402,7 @@ export const PerformanceHistoryView: React.FC = () => {
     },
     {
       key: 'personalized',
-      label: 'Personalized',
+      label: ui.personalized,
       value: data.byCategory.personalized,
       pct: data.personalizedPct,
       color: '#7c3aed',
@@ -397,7 +411,7 @@ export const PerformanceHistoryView: React.FC = () => {
     },
     {
       key: 'others',
-      label: 'Others',
+      label: ui.others,
       value: data.byCategory.others,
       pct: data.othersPct,
       color: '#94a3b8',
@@ -418,11 +432,11 @@ export const PerformanceHistoryView: React.FC = () => {
           <div className="flex items-center gap-1.5 mb-2">
             <CalendarRange className="w-3.5 h-3.5 text-slate-500" />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-              Period
+              {ui.period}
             </span>
           </div>
           <div className="flex gap-1 overflow-x-auto pb-0.5 -mx-0.5 px-0.5">
-            {DATE_RANGES.map((r) => {
+            {dateRanges.map((r) => {
               const active = dateRange === r.key;
               return (
                 <button
@@ -457,31 +471,31 @@ export const PerformanceHistoryView: React.FC = () => {
           <div className="grid grid-cols-2 gap-2 mb-3">
             <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                Total responses
+                {ui.totalResponses}
               </p>
               <p className="text-2xl font-extrabold text-slate-900 tabular-nums leading-none">
                 {data.totalResponses}
               </p>
               <p className="text-[10px] font-semibold text-slate-400 mt-1">
-                of {data.totalReceived} received
+                {ui.ofReceived} {data.totalReceived} {ui.received}
               </p>
             </div>
             <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
               <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/80 mb-1">
-                Response %
+                {ui.responsePct}
               </p>
               <p className="text-2xl font-extrabold text-emerald-950 tabular-nums leading-none">
                 {data.responsePercentage}%
               </p>
               <p className="text-[10px] font-semibold text-emerald-800/70 mt-1">
-                vs total received
+                {ui.vsReceived}
               </p>
             </div>
           </div>
 
           <div className="space-y-2">
             <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              By status · tap to open in Chat
+              {ui.byStatus}
             </p>
             {statusRows.map((row) => {
               const Icon = row.Icon;
@@ -543,7 +557,7 @@ export const PerformanceHistoryView: React.FC = () => {
           ) : (
             <>
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                Accident type breakdown
+                {ui.accidentBreakdown}
               </p>
               <div className="space-y-2">
                 {data.leadTypes.map(({ type, count, pct }) => (
@@ -580,11 +594,13 @@ export const PerformanceHistoryView: React.FC = () => {
           <div className="flex items-center gap-1.5 mb-3">
             <Layers className="w-3.5 h-3.5 text-violet-600" />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-              Content Category Distribution
+              {ui.contentMix}
             </span>
           </div>
 
           <DonutChart
+            centerLabel={ui.received}
+            emptyLabel={ui.received}
             segments={categorySegments.map((s) => ({
               key: s.key,
               value: s.value,
@@ -594,7 +610,7 @@ export const PerformanceHistoryView: React.FC = () => {
           />
 
           <p className="mt-3 mb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Tap a category to open in Chat
+            {ui.tapCategory}
           </p>
           <div className="space-y-2">
             {categorySegments.map((seg) => {

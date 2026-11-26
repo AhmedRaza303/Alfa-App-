@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { EditProfileModal } from './EditProfileModal';
-import { getFlyerCategoryLabel } from '../../utils/flyerCategories';
+import { LanguageSelector } from '../common/LanguageSelector';
+import { L } from '../../utils/ui';
 import {
   User,
   Mail,
@@ -17,7 +18,7 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
-  Tags
+  Globe
 } from 'lucide-react';
 
 export const ProfileView: React.FC = () => {
@@ -39,10 +40,10 @@ export const ProfileView: React.FC = () => {
         : CheckCircle2;
   const approvalLabel =
     approvalStatus === 'pending'
-      ? 'Pending'
+      ? t.pendingStatus
       : approvalStatus === 'rejected'
-        ? 'Rejected'
-        : 'Approved';
+        ? t.rejected
+        : t.approved;
   const approvalClassName =
     approvalStatus === 'pending'
       ? 'bg-amber-100 text-amber-800 border-amber-200'
@@ -95,7 +96,7 @@ export const ProfileView: React.FC = () => {
               className="min-h-[40px] px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5" />
-              <span>Edit Profile</span>
+              <span>{t.editProfile}</span>
             </button>
             <button
               type="button"
@@ -103,7 +104,7 @@ export const ProfileView: React.FC = () => {
               className="min-h-[40px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>Security</span>
+              <span>{t.security}</span>
             </button>
           </div>
         </div>
@@ -123,44 +124,32 @@ export const ProfileView: React.FC = () => {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-slate-900">{t.replayTour}</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Replay Chats tips — open other tabs once for their first-visit tour
+                  {L(language).replayHint}
                 </p>
               </div>
             </button>
           )}
         </div>
 
-        {currentUser.role === 'Marketer' &&
-          currentUser.preferredFlyerCategories &&
-          currentUser.preferredFlyerCategories.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5 flex items-center gap-1.5">
-                <Tags className="w-3.5 h-3.5" />
-                Preferred categories
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {currentUser.preferredFlyerCategories.map((c) => (
-                  <span
-                    key={c}
-                    className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded-md text-[10px] font-bold"
-                  >
-                    {getFlyerCategoryLabel(c, language)}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5 flex items-center gap-1.5">
+            <Globe className="w-3.5 h-3.5" />
+            {t.appLanguage}
+          </h3>
+          <LanguageSelector variant="pill" />
+          <p className="text-[11px] text-slate-500 mt-2">{t.languageAppliesToApp}</p>
+        </div>
 
         {/* Account Information */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-            Account Information
+            {t.accountInformation}
           </h3>
 
           <div className="space-y-3.5 text-xs">
             <div className="flex items-center justify-between py-1 border-b border-slate-100">
               <span className="text-slate-500 flex items-center gap-2">
-                <ShieldCheck className="w-3.5 h-3.5 text-slate-400" /> Role
+                <ShieldCheck className="w-3.5 h-3.5 text-slate-400" /> {t.role}
               </span>
               <span
                 className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
@@ -169,14 +158,14 @@ export const ProfileView: React.FC = () => {
                     : 'bg-blue-50 text-blue-700 border-blue-200'
                 }`}
               >
-                {currentUser.role}
+                {currentUser.role === 'Admin' ? 'Admin' : L(language).marketer}
               </span>
             </div>
 
             {currentUser.role === 'Marketer' && (
               <div className="flex items-center justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500 flex items-center gap-2">
-                  <ApprovalIcon className="w-3.5 h-3.5 text-slate-400" /> Approval Status
+                  <ApprovalIcon className="w-3.5 h-3.5 text-slate-400" /> {t.approvalStatus}
                 </span>
                 <span
                   className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border uppercase ${approvalClassName}`}
@@ -188,14 +177,14 @@ export const ProfileView: React.FC = () => {
 
             <div className="flex items-center justify-between py-1 border-b border-slate-100">
               <span className="text-slate-500 flex items-center gap-2">
-                <User className="w-3.5 h-3.5 text-slate-400" /> Name
+                <User className="w-3.5 h-3.5 text-slate-400" /> {t.name}
               </span>
               <span className="font-semibold text-slate-800">{currentUser.name}</span>
             </div>
 
             <div className="flex items-center justify-between py-1 border-b border-slate-100">
               <span className="text-slate-500 flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-slate-400" /> Email
+                <Mail className="w-3.5 h-3.5 text-slate-400" /> {t.email}
               </span>
               <span className="font-semibold text-slate-800 truncate max-w-[200px]">
                 {currentUser.email}
@@ -204,14 +193,14 @@ export const ProfileView: React.FC = () => {
 
             <div className="flex items-center justify-between py-1 border-b border-slate-100">
               <span className="text-slate-500 flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-slate-400" /> Phone Number
+                <Phone className="w-3.5 h-3.5 text-slate-400" /> {t.phoneNumber}
               </span>
               <span className="font-semibold text-slate-800">{currentUser.phone}</span>
             </div>
 
             <div className="flex items-center justify-between py-1">
               <span className="text-slate-500 flex items-center gap-2">
-                <Instagram className="w-3.5 h-3.5 text-slate-400" /> Instagram Handle
+                <Instagram className="w-3.5 h-3.5 text-slate-400" /> {t.instagramHandle}
               </span>
               <span className="font-semibold text-blue-700">
                 {currentUser.instagram || 'Not set'}
@@ -228,7 +217,7 @@ export const ProfileView: React.FC = () => {
             className="w-full min-h-[44px] py-2.5 px-4 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
+            <span>{t.signOut}</span>
           </button>
         </div>
       </div>

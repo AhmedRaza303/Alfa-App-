@@ -1,14 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useShellLayout } from '../../context/ShellLayoutContext';
-import { FlyerCategory, Lead, LeadSubmissionStatus } from '../../types';
-import { FLYER_CATEGORIES, getFlyerCategoryLabel } from '../../utils/flyerCategories';
-import {
-  formatLeadLockHint,
-  isLeadLocked,
-  LEAD_SUBMISSION_STATUSES,
-  submissionStatusLabel
-} from '../../utils/leads';
+import { FlyerCategory, Lead, LeadAttachment, LeadSubmissionStatus, Ticket } from '../../types';
+import { FLYER_CATEGORIES, getFlyerCategoryLabel, isLeadType } from '../../utils/flyerCategories';
+import { LEAD_SUBMISSION_STATUSES, submissionStatusLabel } from '../../utils/leads';
+import { L } from '../../utils/ui';
+import { commentCounts } from '../../utils/tickets';
+import { TicketList, TicketThread, CommentCounts } from './TicketsPanel';
 import {
   ClipboardList,
   Plus,
@@ -18,12 +16,15 @@ import {
   Mail,
   FileText,
   AlertTriangle,
-  Trash2,
   Search,
   Check,
-  Pencil,
-  Lock
+  Paperclip,
+  Eye,
+  MessageCircle
 } from 'lucide-react';
+
+const LEAD_ATTACHMENT_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
+const LEAD_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 
 type FormState = {
   fullName: string;
@@ -31,6 +32,7 @@ type FormState = {
   email: string;
   accidentType: FlyerCategory | '';
   notes: string;
+  attachments: LeadAttachment[];
 };
 
 const emptyForm: FormState = {
@@ -38,13 +40,18 @@ const emptyForm: FormState = {
   phone: '',
   email: '',
   accidentType: '',
-  notes: ''
+  notes: '',
+  attachments: []
 };
 
 function statusChipClass(status: LeadSubmissionStatus | undefined) {
   switch (status) {
     case 'in_progress':
       return 'bg-sky-50 text-sky-800 border-sky-200';
+    case 'qualified':
+      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    case 'drop':
+      return 'bg-slate-100 text-slate-600 border-slate-200';
     case 'rejected':
       return 'bg-rose-50 text-rose-700 border-rose-200';
     case 'new':
@@ -59,23 +66,30 @@ export const LeadsView: React.FC = () => {
     language,
     leads,
     addLead,
-    updateLead,
-    deleteLead,
     updateLeadSubmissionStatus,
     leadsAccidentTypeFilter,
-    setLeadsAccidentTypeFilter
+    setLeadsAccidentTypeFilter,
+    tickets,
+    activeTicketId,
+    openTicket,
+    createTicketForLead,
+    t
   } = useApp();
   const { isExpandedShell } = useShellLayout();
 
   const [formOpen, setFormOpen] = useState(false);
-  const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<FlyerCategory | 'all'>(
     () => leadsAccidentTypeFilter
   );
   const [statusFilter, setStatusFilter] = useState<LeadSubmissionStatus | 'all'>('all');
+  const [section, setSection] = useState<'leads' | 'tickets'>('leads');
+  const [ticketReturn, setTicketReturn] = useState<'leads' | 'tickets'>('tickets');
+  const [ticketDraftLead, setTicketDraftLead] = useState<Lead | null>(null);
+  const [ticketNote, setTicketNote] = useState('');
 
   // Apply accident-type filter deep-linked from Stats
   React.useEffect(() => {
@@ -112,8 +126,27 @@ export const LeadsView: React.FC = () => {
 
   if (!currentUser) return null;
 
+  const ui = L(language);
   const isAdmin = currentUser.role === 'Admin';
   const canManageLeads = !isAdmin;
+  const myTickets =
+    currentUser.role === 'Admin'
+      ? tickets
+      : tickets.filter((ticket) => ticket.marketerUserId === currentUser.id);
+  const unreadTickets = myTickets.reduce(
+    (sum, ticket) => sum + commentCounts(ticket, currentUser.id).unread,
+    0
+  );
+
+  if (activeTicketId) {
+    return (
+      <TicketThread
+        onBack={() => {
+          setSection(ticketReturn);
+        }}
+      />
+    );
+  }
 
   const validate = (): boolean => {
     const next: Partial<Record<keyof FormState, string>> = {};
@@ -133,11 +166,66 @@ export const LeadsView: React.FC = () => {
     return Object.keys(next).length === 0;
   };
 
+  const readAttachment = (file: File) =>
+    new Promise<LeadAttachment>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') {
+          reject(new Error('Could not read file.'));
+          return;
+        }
+        resolve({
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          dataUrl: reader.result
+        });
+      };
+      reader.onerror = () => reject(reader.error || new Error('Could not read file.'));
+      reader.readAsDataURL(file);
+    });
+
+  const handleAttachmentChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const rejected: string[] = [];
+    const accepted: File[] = [];
+    for (const file of files) {
+      if (!LEAD_ATTACHMENT_TYPES.includes(file.type.toLowerCase())) {
+        rejected.push(`${file.name} must be JPG, PNG, WEBP, or PDF.`);
+      } else if (file.size > LEAD_ATTACHMENT_MAX_BYTES) {
+        rejected.push(`${file.name} is larger than 5MB.`);
+      } else {
+        accepted.push(file);
+      }
+    }
+
+    if (rejected.length > 0) {
+      setErrors((prev) => ({ ...prev, attachments: rejected[0] }));
+    } else {
+      setErrors((prev) => {
+        if (!prev.attachments) return prev;
+        const next = { ...prev };
+        delete next.attachments;
+        return next;
+      });
+    }
+
+    if (accepted.length === 0) return;
+    try {
+      const loaded = await Promise.all(accepted.map(readAttachment));
+      setForm((f) => ({ ...f, attachments: [...f.attachments, ...loaded] }));
+    } catch {
+      setErrors((prev) => ({ ...prev, attachments: 'Could not read one of the files.' }));
+    }
+  };
+
   const closeForm = () => {
     setFormOpen(false);
-    setEditingLeadId(null);
     setForm(emptyForm);
     setErrors({});
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -148,34 +236,16 @@ export const LeadsView: React.FC = () => {
       phone: form.phone.trim(),
       email: form.email.trim().toLowerCase(),
       accidentType: form.accidentType as FlyerCategory,
-      notes: form.notes.trim()
+      notes: form.notes.trim(),
+      attachments: form.attachments.length > 0 ? form.attachments : undefined
     };
-    if (editingLeadId) {
-      updateLead(editingLeadId, payload);
-    } else {
-      addLead(payload);
-    }
+    addLead(payload);
     closeForm();
   };
 
   const openCreateForm = () => {
     if (!canManageLeads) return;
-    setEditingLeadId(null);
     setForm(emptyForm);
-    setErrors({});
-    setFormOpen(true);
-  };
-
-  const openEditForm = (lead: Lead) => {
-    if (!canManageLeads || isLeadLocked(lead)) return;
-    setEditingLeadId(lead.id);
-    setForm({
-      fullName: lead.fullName,
-      phone: lead.phone,
-      email: lead.email,
-      accidentType: lead.accidentType,
-      notes: lead.notes || ''
-    });
     setErrors({});
     setFormOpen(true);
   };
@@ -191,6 +261,33 @@ export const LeadsView: React.FC = () => {
           className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-2xs space-y-2"
           data-tour="leads-toolbar"
         >
+          <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setSection('leads')}
+              className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                section === 'leads' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+              }`}
+            >
+              {t.leads}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('tickets')}
+              className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                section === 'tickets' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+              }`}
+            >
+              {ui.comments}
+              {unreadTickets > 0 && (
+                <span className="min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] leading-4">
+                  {unreadTickets > 9 ? '9+' : unreadTickets}
+                </span>
+              )}
+            </button>
+          </div>
+          {section === 'leads' && (
+            <>
           {canManageLeads && (
             <div className="flex justify-end">
               <button
@@ -199,7 +296,7 @@ export const LeadsView: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                New lead
+                {ui.newLead}
               </button>
             </div>
           )}
@@ -209,7 +306,7 @@ export const LeadsView: React.FC = () => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, phone, email..."
+              placeholder={ui.searchLeads}
               className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-blue-400"
             />
           </div>
@@ -221,10 +318,10 @@ export const LeadsView: React.FC = () => {
               }
               className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2 outline-none cursor-pointer"
             >
-              <option value="all">All submission statuses</option>
+              <option value="all">{ui.allStatuses}</option>
               {LEAD_SUBMISSION_STATUSES.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.label}
+                  {submissionStatusLabel(s.id, language)}
                 </option>
               ))}
             </select>
@@ -237,7 +334,7 @@ export const LeadsView: React.FC = () => {
               }}
               className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2 outline-none cursor-pointer"
             >
-              <option value="all">All accident types</option>
+              <option value="all">{ui.allAccidents}</option>
               {FLYER_CATEGORIES.map((c) => (
                 <option key={c.id} value={c.id}>
                   {getFlyerCategoryLabel(c.id, language)}
@@ -245,17 +342,27 @@ export const LeadsView: React.FC = () => {
               ))}
             </select>
           </div>
+            </>
+          )}
         </section>
 
+        {section === 'tickets' ? (
+          <TicketList
+            tickets={myTickets}
+            currentUserId={currentUser.id}
+            onOpen={(ticketId) => {
+              setTicketReturn('tickets');
+              openTicket(ticketId);
+            }}
+          />
+        ) : (
         <section className="space-y-2" data-tour="leads-list">
           {visibleLeads.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center px-4">
               <ClipboardList className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-xs font-bold text-slate-700">No leads yet</p>
+              <p className="text-xs font-bold text-slate-700">{ui.noLeads}</p>
               <p className="text-[11px] text-slate-400 mt-1">
-                {isAdmin
-                  ? 'No leads match these filters.'
-                  : 'Tap New lead to add your first contact.'}
+                {isAdmin ? ui.noLeadsFilter : ui.tapNewLead}
               </p>
               {canManageLeads && (
                 <button
@@ -263,7 +370,7 @@ export const LeadsView: React.FC = () => {
                   onClick={openCreateForm}
                   className="mt-3 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 text-xs font-bold cursor-pointer"
                 >
-                  Add lead
+                  {ui.addLead}
                 </button>
               )}
             </div>
@@ -274,15 +381,22 @@ export const LeadsView: React.FC = () => {
                 lead={lead}
                 language={language}
                 showOwner={isAdmin}
-                canManage={canManageLeads}
                 isAdmin={isAdmin}
-                onEdit={() => openEditForm(lead)}
-                onDelete={() => deleteLead(lead.id)}
+                ticket={tickets.find((item) => item.leadId === lead.id)}
                 onStatusChange={(status) => updateLeadSubmissionStatus(lead.id, status)}
+                onGenerate={() => {
+                  setTicketNote('');
+                  setTicketDraftLead(lead);
+                }}
+                onOpenTicket={(ticketId) => {
+                  setTicketReturn('leads');
+                  openTicket(ticketId);
+                }}
               />
             ))
           )}
         </section>
+        )}
       </div>
 
       {formOpen && canManageLeads && (
@@ -297,7 +411,7 @@ export const LeadsView: React.FC = () => {
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
               <h2 className="text-sm font-bold text-slate-900">
-                {editingLeadId ? 'Edit lead' : 'New lead'}
+                {ui.newLead}
               </h2>
               <button
                 type="button"
@@ -310,7 +424,7 @@ export const LeadsView: React.FC = () => {
 
             <form onSubmit={handleSubmit} className="p-4 space-y-3 overflow-y-auto">
               <Field
-                label="Full name"
+                label={ui.fullName}
                 required
                 error={errors.fullName}
                 icon={<User className="w-3.5 h-3.5" />}
@@ -325,7 +439,7 @@ export const LeadsView: React.FC = () => {
               </Field>
 
               <Field
-                label="Phone"
+                label={ui.phone}
                 required
                 error={errors.phone}
                 icon={<Phone className="w-3.5 h-3.5" />}
@@ -340,7 +454,7 @@ export const LeadsView: React.FC = () => {
               </Field>
 
               <Field
-                label="Email"
+                label={ui.email}
                 required
                 error={errors.email}
                 icon={<Mail className="w-3.5 h-3.5" />}
@@ -355,7 +469,7 @@ export const LeadsView: React.FC = () => {
               </Field>
 
               <Field
-                label="Type of accident"
+                label={ui.accidentType}
                 required
                 error={errors.accidentType}
                 icon={<AlertTriangle className="w-3.5 h-3.5" />}
@@ -371,7 +485,7 @@ export const LeadsView: React.FC = () => {
                   className={`${inputClass(!!errors.accidentType)} cursor-pointer`}
                 >
                   <option value="" disabled>
-                    Select accident type
+                    {ui.allAccidents}
                   </option>
                   {FLYER_CATEGORIES.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -382,7 +496,7 @@ export const LeadsView: React.FC = () => {
               </Field>
 
               <Field
-                label="Notes"
+                label={ui.notes}
                 error={errors.notes}
                 icon={<FileText className="w-3.5 h-3.5" />}
               >
@@ -390,9 +504,73 @@ export const LeadsView: React.FC = () => {
                   rows={3}
                   value={form.notes}
                   onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                  placeholder="Case details, follow-up, language preference…"
+                  placeholder={ui.notesPlaceholder}
                   className={`${inputClass(false)} resize-none`}
                 />
+              </Field>
+
+              <Field
+                label={ui.attachments}
+                error={errors.attachments}
+                icon={<Paperclip className="w-3.5 h-3.5" />}
+              >
+                <input
+                  ref={attachmentInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  multiple
+                  onChange={handleAttachmentChange}
+                  className="hidden"
+                />
+                {form.attachments.length > 0 && (
+                  <div className="space-y-1.5 mb-2">
+                    {form.attachments.map((file, index) => (
+                      <div
+                        key={`${file.fileName}-${index}`}
+                        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2"
+                      >
+                        {file.mimeType.startsWith('image/') ? (
+                          <img
+                            src={file.dataUrl}
+                            alt=""
+                            className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                          />
+                        ) : (
+                          <span className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                            <FileText className="w-4 h-4" />
+                          </span>
+                        )}
+                        <p className="min-w-0 flex-1 text-xs font-semibold text-slate-800 truncate">
+                          {file.fileName}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              attachments: f.attachments.filter((_, i) => i !== index)
+                            }))
+                          }
+                          className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer shrink-0"
+                          title="Remove attachment"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => attachmentInputRef.current?.click()}
+                  className="w-full px-3 py-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-xs font-semibold text-slate-600 hover:text-blue-700 cursor-pointer"
+                >
+                  {form.attachments.length > 0 ? ui.addMorePhotos : ui.addPhotos}
+                </button>
+                <p className="mt-1 text-[10.5px] text-slate-400">
+                  {ui.attachmentHint}
+                  {form.attachments.length > 0 ? ` · ${form.attachments.length}` : ''}
+                </p>
               </Field>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
@@ -401,17 +579,70 @@ export const LeadsView: React.FC = () => {
                   onClick={closeForm}
                   className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
-                  Cancel
+                  {ui.cancel}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  {editingLeadId ? 'Update lead' : 'Save lead'}
+                  {ui.saveLead}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {ticketDraftLead && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="fixed inset-0" onClick={() => setTicketDraftLead(null)} />
+          <div className="relative w-full max-w-md bg-white border border-slate-200 shadow-2xl z-10 rounded-t-3xl sm:rounded-3xl p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">{ui.addComments}</h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {ui.startsComments} {ticketDraftLead.fullName}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTicketDraftLead(null)}
+                className="w-8 h-8 rounded-xl text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              value={ticketNote}
+              onChange={(e) => setTicketNote(e.target.value)}
+              rows={3}
+              placeholder={ui.firstComment}
+              className="w-full resize-none bg-slate-50 border border-slate-200 rounded-xl text-xs px-3 py-2 outline-none focus:bg-white focus:border-blue-400"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTicketDraftLead(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                {ui.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const leadId = ticketDraftLead.id;
+                  const note = ticketNote;
+                  setTicketReturn('leads');
+                  setTicketDraftLead(null);
+                  createTicketForLead(leadId, note);
+                }}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+              >
+                {ui.addComments}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -457,25 +688,45 @@ function LeadCard({
   lead,
   language,
   showOwner,
-  canManage,
   isAdmin,
-  onEdit,
-  onDelete,
-  onStatusChange
+  ticket,
+  onStatusChange,
+  onGenerate,
+  onOpenTicket
 }: {
   lead: Lead;
   language: 'en' | 'es';
   showOwner: boolean;
-  canManage: boolean;
   isAdmin: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
+  ticket?: Ticket;
   onStatusChange: (status: LeadSubmissionStatus) => void;
+  onGenerate: () => void;
+  onOpenTicket: (ticketId: string) => void;
 }) {
-  const [confirm, setConfirm] = useState(false);
-  const locked = isLeadLocked(lead);
+  const { openImageViewer, currentUser } = useApp();
+  const cardUi = L(language);
   const status = lead.submissionStatus || 'new';
-  const canEditDelete = canManage && !locked;
+  const attachments = lead.attachments ?? [];
+  const imageFiles = attachments.filter((file) => file.mimeType.startsWith('image/'));
+  const visibleAttachments = attachments.slice(0, 3);
+  const hiddenCount = Math.max(0, attachments.length - visibleAttachments.length);
+
+  const openAttachmentPreview = (file?: LeadAttachment) => {
+    if (imageFiles.length > 0) {
+      const start = file && file.mimeType.startsWith('image/')
+        ? imageFiles.findIndex((item) => item.dataUrl === file.dataUrl)
+        : 0;
+      openImageViewer(
+        imageFiles.map((item) => item.dataUrl),
+        Math.max(0, start),
+        'Attachments',
+        imageFiles.map((item) => item.fileName)
+      );
+      return;
+    }
+    const pdf = file || attachments[0];
+    if (pdf) window.open(pdf.dataUrl, '_blank', 'noopener,noreferrer');
+  };
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5">
@@ -483,62 +734,20 @@ function LeadCard({
         <div className="min-w-0">
           <h3 className="text-sm font-bold text-slate-900 truncate">{lead.fullName}</h3>
           <div className="flex flex-wrap items-center gap-1 mt-1">
-            <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100">
-              {getFlyerCategoryLabel(lead.accidentType, language)}
-            </span>
+            {isLeadType(lead.accidentType) && (
+              <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100">
+                {getFlyerCategoryLabel(lead.accidentType, language)}
+              </span>
+            )}
             <span
               className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${statusChipClass(
                 status
               )}`}
             >
-              {submissionStatusLabel(status)}
+              {submissionStatusLabel(status, language)}
             </span>
-            {locked && (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                <Lock className="w-2.5 h-2.5" />
-                Locked
-              </span>
-            )}
           </div>
         </div>
-        {canEditDelete &&
-          (!confirm ? (
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={onEdit}
-                className="w-8 h-8 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-blue-50 flex items-center justify-center cursor-pointer"
-                title="Edit"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirm(true)}
-                className="w-8 h-8 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
-                title="Delete"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setConfirm(false)}
-                className="px-2 py-1 rounded-lg text-[10px] font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
-              >
-                No
-              </button>
-              <button
-                type="button"
-                onClick={onDelete}
-                className="px-2 py-1 rounded-lg text-[10px] font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
-              >
-                Delete
-              </button>
-            </div>
-          ))}
       </div>
 
       <div className="space-y-1.5 text-xs">
@@ -556,12 +765,52 @@ function LeadCard({
             <span className="leading-relaxed">{lead.notes}</span>
           </p>
         )}
+        {attachments.length > 0 && (
+          <div className="space-y-2 pt-0.5">
+            <div className="flex flex-wrap gap-1.5">
+              {visibleAttachments.map((file, index) => {
+                const showMore = index === visibleAttachments.length - 1 && hiddenCount > 0;
+                const isImage = file.mimeType.startsWith('image/');
+                return (
+                  <button
+                    key={`${index}-${file.fileName}`}
+                    type="button"
+                    onClick={() => openAttachmentPreview(file)}
+                    className="relative w-16 h-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-pointer"
+                    aria-label="View attachment"
+                  >
+                    {isImage ? (
+                      <img src={file.dataUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="absolute inset-0 flex items-center justify-center text-slate-400">
+                        <FileText className="w-4 h-4" />
+                      </span>
+                    )}
+                    {showMore && (
+                      <span className="absolute inset-0 bg-black/60 flex items-center justify-center text-white text-[11px] font-bold">
+                        +{hiddenCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => openAttachmentPreview()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-semibold cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5 text-blue-600" />
+              {cardUi.viewAttachments}
+            </button>
+          </div>
+        )}
       </div>
 
       {isAdmin && (
         <label className="block">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Submission status
+            {cardUi.submissionStatus}
           </span>
           <select
             value={status}
@@ -570,11 +819,34 @@ function LeadCard({
           >
             {LEAD_SUBMISSION_STATUSES.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.label}
+                {submissionStatusLabel(s.id, language)}
               </option>
             ))}
           </select>
         </label>
+      )}
+
+      {ticket ? (
+        <button
+          type="button"
+          onClick={() => onOpenTicket(ticket.id)}
+          className="w-full inline-flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-100 text-xs font-bold cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{cardUi.comments} · {ticket.number}</span>
+          </span>
+          <CommentCounts {...commentCounts(ticket, currentUser?.id || '')} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onGenerate}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold cursor-pointer"
+        >
+          <MessageCircle className="w-3.5 h-3.5 text-blue-600" />
+          {cardUi.addComments}
+        </button>
       )}
 
       <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400 pt-1 border-t border-slate-100">
@@ -586,9 +858,9 @@ function LeadCard({
             minute: '2-digit'
           })}
         </span>
-        <span className="font-semibold truncate text-right">
-          {showOwner ? `by ${lead.createdByName}` : formatLeadLockHint(lead)}
-        </span>
+        {showOwner && (
+          <span className="font-semibold truncate text-right">{cardUi.by} {lead.createdByName}</span>
+        )}
       </div>
     </article>
   );

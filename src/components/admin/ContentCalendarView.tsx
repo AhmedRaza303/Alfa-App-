@@ -16,6 +16,7 @@ import {
   Layers
 } from 'lucide-react';
 import { ScheduledSend, ScheduledSendStatus } from '../../types';
+import { L } from '../../utils/ui';
 
 type FilterTab = 'upcoming' | 'sent' | 'cancelled' | 'all';
 
@@ -37,8 +38,10 @@ const statusTone: Record<
   }
 };
 
-const categoryLabel = (c: ScheduledSend['category']) =>
-  c === 'flyer' ? 'Flyer' : c === 'personalized' ? 'Personalized' : 'Normal';
+const categoryLabel = (c: ScheduledSend['category'], lang: 'en' | 'es' = 'en') => {
+  const ui = L(lang);
+  return c === 'flyer' ? ui.flyer : c === 'personalized' ? ui.personalized : ui.normal;
+};
 
 function formatWhen(iso: string) {
   const d = new Date(iso);
@@ -78,8 +81,10 @@ export const ContentCalendarView: React.FC = () => {
     cancelScheduledSend,
     sendScheduledNow,
     setActiveTab,
-    upcomingScheduledCount
+    upcomingScheduledCount,
+    language
   } = useApp();
+  const ui = L(language);
   const { isExpandedShell } = useShellLayout();
   const [filter, setFilter] = useState<FilterTab>('upcoming');
 
@@ -117,32 +122,32 @@ export const ContentCalendarView: React.FC = () => {
         </div>
         <h2 className="text-base font-bold text-slate-800 mb-1">Access Restricted</h2>
         <p className="text-xs text-slate-500 max-w-xs mb-4">
-          Only administrators can manage the content calendar.
+          {ui.calendarAdminOnly}
         </p>
         <button
           type="button"
           onClick={() => setActiveTab('conversations')}
           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
         >
-          Return to Conversations
+          {ui.returnChats}
         </button>
       </div>
     );
   }
 
   const tabs: { id: FilterTab; label: string; count?: number }[] = [
-    { id: 'upcoming', label: 'Upcoming', count: upcomingScheduledCount },
+    { id: 'upcoming', label: ui.upcoming, count: upcomingScheduledCount },
     {
       id: 'sent',
-      label: 'Sent',
+      label: ui.sent,
       count: scheduledSends.filter((s) => s.status === 'sent').length
     },
     {
       id: 'cancelled',
-      label: 'Cancelled',
+      label: ui.cancelled,
       count: scheduledSends.filter((s) => s.status === 'cancelled').length
     },
-    { id: 'all', label: 'All', count: scheduledSends.length }
+    { id: 'all', label: ui.all, count: scheduledSends.length }
   ];
 
   return (
@@ -172,7 +177,7 @@ export const ContentCalendarView: React.FC = () => {
               onClick={() => setActiveTab('bulk_sender')}
               className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1 shrink-0"
             >
-              <span>Schedule new</span>
+              <span>{ui.scheduleNew}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
@@ -223,7 +228,7 @@ export const ContentCalendarView: React.FC = () => {
           grouped.map(([day, items]) => (
             <div key={day} className="space-y-2">
               <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-0.5">
-                {day}
+                {day === 'Today' ? ui.today : day === 'Tomorrow' ? ui.tomorrow : day}
               </h3>
               {items.map((item) => {
                 const tone = statusTone[item.status];
@@ -240,10 +245,14 @@ export const ContentCalendarView: React.FC = () => {
                           <span
                             className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${tone.className}`}
                           >
-                            {tone.label}
+                            {item.status === 'scheduled'
+                              ? ui.scheduled
+                              : item.status === 'sent'
+                                ? ui.sent
+                                : ui.cancelled}
                           </span>
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-50 text-slate-600 border border-slate-200">
-                            {categoryLabel(item.category)}
+                            {categoryLabel(item.category, language)}
                           </span>
                         </div>
                         <h4 className="text-sm font-bold text-slate-900 mt-1.5 truncate">
@@ -316,7 +325,7 @@ export const ContentCalendarView: React.FC = () => {
                     {item.status === 'cancelled' && (
                       <div className="mt-2.5 flex items-center gap-1 text-[10px] font-semibold text-slate-500">
                         <Ban className="w-3 h-3" />
-                        Cancelled — will not send
+                        {ui.cancelledNote}
                       </div>
                     )}
                   </article>

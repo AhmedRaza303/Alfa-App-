@@ -1,4 +1,4 @@
-import { NotificationItem, NotificationType, User } from '../types';
+import { AppLanguage, NotificationItem, NotificationType, User } from '../types';
 
 /** Upline referrers from nearest (direct) to farthest */
 export function getReferrerUplineIds(users: User[], userId: string): string[] {
@@ -18,23 +18,29 @@ export function formatNotificationClock(date = new Date()): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-export function formatNotificationWhen(iso?: string, fallback?: string): string {
-  if (!iso) return fallback || 'Just now';
+export function formatNotificationWhen(
+  iso?: string,
+  fallback?: string,
+  lang: AppLanguage = 'en'
+): string {
+  const es = lang === 'es';
+  const locale = es ? 'es' : undefined;
+  if (!iso) return fallback || (es ? 'Ahora' : 'Just now');
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return fallback || 'Just now';
+  if (Number.isNaN(d.getTime())) return fallback || (es ? 'Ahora' : 'Just now');
 
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startThat = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const dayDiff = Math.round((startToday.getTime() - startThat.getTime()) / 86400000);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
-  if (dayDiff === 0) return `Today · ${time}`;
-  if (dayDiff === 1) return `Yesterday · ${time}`;
+  if (dayDiff === 0) return `${es ? 'Hoy' : 'Today'} · ${time}`;
+  if (dayDiff === 1) return `${es ? 'Ayer' : 'Yesterday'} · ${time}`;
   if (dayDiff > 1 && dayDiff < 7) {
-    return `${d.toLocaleDateString([], { weekday: 'short' })} · ${time}`;
+    return `${d.toLocaleDateString(locale, { weekday: 'short' })} · ${time}`;
   }
-  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${time}`;
+  return `${d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })} · ${time}`;
 }
 
 export function buildNotification(
@@ -87,6 +93,8 @@ export function notificationCategoryLabel(type: NotificationType): string {
       return 'Message update';
     case 'lead_update':
       return 'Lead update';
+    case 'ticket_message':
+      return 'Comments';
     case 'team_application':
       return 'Team application';
     case 'approval_update':

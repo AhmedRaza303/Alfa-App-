@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useShellLayout } from '../../context/ShellLayoutContext';
 import { User, ApprovalStatus } from '../../types';
-import { getFlyerCategoryLabel } from '../../utils/flyerCategories';
 import {
   Users,
   Clock,
@@ -15,14 +14,13 @@ import {
   MapPin,
   Calendar,
   Globe,
-  Tag,
   Shield,
   Instagram,
   AlertTriangle
 } from 'lucide-react';
 
 export const MarketerRequestsView: React.FC = () => {
-  const { users, approveMarketer, rejectMarketer, t, language } = useApp();
+  const { users, approveMarketer, rejectMarketer, t } = useApp();
   const { isExpandedShell } = useShellLayout();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -235,8 +233,12 @@ export const MarketerRequestsView: React.FC = () => {
                         {marketer.preferredFlyerLanguage && (
                           <span>
                             Flyer Lang:{' '}
-                            <strong className="text-slate-600 uppercase">
-                              {marketer.preferredFlyerLanguage}
+                            <strong className="text-slate-600">
+                              {marketer.preferredFlyerLanguage === 'es'
+                                ? 'Spanish'
+                                : marketer.preferredFlyerLanguage === 'both'
+                                  ? 'Both'
+                                  : 'English'}
                             </strong>
                           </span>
                         )}
@@ -409,26 +411,10 @@ export const MarketerRequestsView: React.FC = () => {
                   <p className="text-xs font-semibold text-slate-800">
                     {selectedMarketer.preferredFlyerLanguage === 'es'
                       ? 'Spanish'
-                      : 'English'}
+                      : selectedMarketer.preferredFlyerLanguage === 'both'
+                        ? 'Both'
+                        : 'English'}
                   </p>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <Tag className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                  <div className="flex flex-wrap gap-1">
-                    {selectedMarketer.preferredFlyerCategories &&
-                    selectedMarketer.preferredFlyerCategories.length > 0 ? (
-                      selectedMarketer.preferredFlyerCategories.map((c) => (
-                        <span
-                          key={c}
-                          className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded-md text-[10px] font-bold"
-                        >
-                          {getFlyerCategoryLabel(c, language)}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-xs text-slate-400">No category</span>
-                    )}
-                  </div>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Calendar className="w-4 h-4 text-slate-400 shrink-0" />

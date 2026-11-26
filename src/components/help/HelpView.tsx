@@ -78,12 +78,6 @@ export const HelpView: React.FC = () => {
         Icon: TrendingUp
       },
       {
-        id: 'faq-3',
-        q: 'How do preferred categories work?',
-        a: 'Set one or more niches at Sign Up or in Edit Profile (Work Injury, Car Accident, Slip & Fall, Truck Accident, and more). Admins use these preferences when assigning content.',
-        Icon: Sparkles
-      },
-      {
         id: 'faq-4',
         q: 'Why can’t I log in after signing up?',
         a: 'New marketers start as Pending. An admin must approve your request first. Rejected accounts stay blocked — contact your admin if you need a review.',
@@ -109,7 +103,7 @@ export const HelpView: React.FC = () => {
           <div className="flex items-center gap-1.5 mb-1">
             <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-              Help & FAQ
+              {t.helpFaq}
             </span>
           </div>
           <p className="text-xs text-slate-500">

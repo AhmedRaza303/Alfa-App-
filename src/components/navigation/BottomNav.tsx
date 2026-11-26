@@ -27,7 +27,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ elevateForTour = false }) 
     pendingMarketerRequestsCount,
     currentUser,
     activeConversationId,
-    closeConversation
+    closeConversation,
+    t
   } = useApp();
 
   const isAdmin = currentUser?.role === 'Admin';
@@ -36,7 +37,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ elevateForTour = false }) 
   const navItems: { tab: ActiveTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     {
       tab: 'conversations',
-      label: 'Chats',
+      label: t.chats,
       icon: <MessageSquare className="w-5 h-5" />,
       badge: pendingActionsCount
     },
@@ -44,50 +45,50 @@ export const BottomNav: React.FC<BottomNavProps> = ({ elevateForTour = false }) 
       ? [
           {
             tab: 'analytics' as ActiveTab,
-            label: 'Analytics',
+            label: t.analytics,
             icon: <BarChart3 className="w-5 h-5" />
           },
           {
             tab: 'marketer_requests' as ActiveTab,
-            label: 'Requests',
+            label: t.marketerRequests,
             icon: <UserPlus className="w-5 h-5" />,
             badge: pendingMarketerRequestsCount
           },
           {
             tab: 'bulk_sender' as ActiveTab,
-            label: 'Bulk',
+            label: t.bulk,
             icon: <SendHorizontal className="w-5 h-5" />
           }
         ]
       : []),
     {
       tab: 'leads',
-      label: 'Leads',
+      label: t.leads,
       icon: <ClipboardList className="w-5 h-5" />
     },
     ...(isMarketer
       ? [
           {
             tab: 'performance' as ActiveTab,
-            label: 'Stats',
+            label: t.stats,
             icon: <TrendingUp className="w-5 h-5" />
           },
           {
             tab: 'referrals' as ActiveTab,
-            label: 'Referrals',
+            label: t.referrals,
             icon: <GitBranch className="w-5 h-5" />
           }
         ]
       : []),
     {
       tab: 'notifications',
-      label: 'Alerts',
+      label: t.alerts,
       icon: <Bell className="w-5 h-5" />,
       badge: unreadNotificationCount
     },
     {
       tab: 'profile',
-      label: 'Profile',
+      label: t.profile,
       icon: currentUser?.avatar ? (
         <img
           src={currentUser.avatar}

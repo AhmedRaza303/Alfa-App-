@@ -13,10 +13,13 @@ import {
   Layers,
   UserCheck,
   MessageSquare,
-  Languages
+  Languages,
+  Share2
 } from 'lucide-react';
 import { resolveImageUrl } from '../../utils/imageAssets';
+import { L } from '../../utils/ui';
 import { CopyButton } from '../common/CopyButton';
+import { shareContent } from '../../utils/shareContent';
 
 /** Predefined card design per content category (icon + colors) */
 const CATEGORY_CARD = {
@@ -59,9 +62,13 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
     openNotPostedModal,
     openLanguageRequestModal,
     openImageViewer,
-    getLanguageRequestForMessage
+    getLanguageRequestForMessage,
+    showToast,
+    language
   } = useApp();
+  const ui = L(language);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   // Check whether the message was sent by the current logged-in marketer
   const isMe = Boolean(currentUser && message.senderId === currentUser.id);
@@ -112,6 +119,45 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
       messageLanguage
     );
     setMenuOpen(false);
+  };
+
+  const shareCaption = [message.campaignName, message.caption, message.text]
+    .filter(Boolean)
+    .filter((v, i, arr) => arr.indexOf(v) === i)
+    .join('\n\n')
+    .trim();
+
+  const canShareOut =
+    !isMe &&
+    !isNormal &&
+    (hasImages || hasVideos || Boolean(shareCaption));
+
+  const handleShareClick = async () => {
+    if (sharing) return;
+    setMenuOpen(false);
+    setSharing(true);
+    try {
+      const result = await shareContent({
+        title: message.campaignName || 'Marketing content',
+        text: shareCaption,
+        imageUrls: flyerImages,
+        videoUrls
+      });
+      if (result === 'shared') {
+        showToast('Opened share sheet — pick WhatsApp, Instagram, Facebook…', 'success');
+      } else if (result === 'fallback') {
+        showToast(
+          shareCaption
+            ? 'Caption copied · media downloaded — upload from your gallery'
+            : 'Media downloaded — upload from your gallery',
+          'info'
+        );
+      } else if (result === 'error') {
+        showToast('Nothing to share on this card', 'error');
+      }
+    } finally {
+      setSharing(false);
+    }
   };
 
   const handlePreviewClick = (idx: number, e?: React.MouseEvent) => {
@@ -186,10 +232,10 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <div className="min-w-0">
               <span className="text-xs font-bold text-emerald-900 block leading-tight">
-                Posted
+                {ui.posted}
               </span>
               <span className="text-[10.5px] text-emerald-600 block leading-tight truncate">
-                {action?.postedAt ? `Posted at ${action.postedAt}` : `Posted at Today at 09:15 AM`}
+                {action?.postedAt ? `${ui.postedAt} ${action.postedAt}` : ui.postedAt}
               </span>
             </div>
           </div>
@@ -200,7 +246,7 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
             className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold shadow-2xs flex items-center gap-1 transition-colors cursor-pointer shrink-0"
           >
             <Eye className="w-3.5 h-3.5 text-emerald-600" />
-            <span>View Details</span>
+            <span>{ui.viewDetails}</span>
           </button>
         </div>
       );
@@ -212,24 +258,24 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
           <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
           <div className="min-w-0">
             <span className="text-xs font-bold text-amber-950 block leading-tight">
-              Need Revision
+              {ui.needRevision}
             </span>
             <span className="text-[10.5px] text-amber-700 block leading-tight truncate">
-              {action?.reason || 'Waiting for client approval.'}
+              {action?.reason || ui.waitingApproval}
             </span>
           </div>
         </div>
       );
     }
 
-    // Pending — actions live in the ⋮ menu only
+    // Pending — Share / Posted / Revision live in the ⋮ menu only
     return (
       <div className="bg-[#fff7ed] border border-amber-100/90 rounded-xl px-2.5 sm:px-3 py-2 flex items-center gap-2">
         <Clock className="w-5 h-5 text-amber-500 shrink-0" />
         <div className="min-w-0">
-          <span className="text-xs font-bold text-amber-950 block leading-tight">Pending</span>
+          <span className="text-xs font-bold text-amber-950 block leading-tight">{ui.pending}</span>
           <span className="text-[10.5px] text-amber-700 block leading-tight truncate">
-            Use ⋮ menu to mark Posted or Need Revision.
+            {ui.pendingHint}
           </span>
         </div>
       </div>
@@ -268,8 +314,14 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
       ? 'normal'
       : 'flyer';
   const category = CATEGORY_CARD[isCategorized ? categoryKey : 'flyer'];
-  const { Icon: IconComponent, iconBg, label: categoryLabel, card: cardTone, accent, badge } =
-    category;
+  const { Icon: IconComponent, iconBg, label: rawCategory, card: cardTone, accent, badge } =
+    CATEGORY_CARD[message.contentCategory || 'normal'] || CATEGORY_CARD.normal;
+  const shownCategory =
+    rawCategory === 'Personalized'
+      ? ui.personalized
+      : rawCategory === 'Normal'
+        ? ui.normal
+        : ui.flyer;
 
   const showPostingFooter = Boolean(
     !isNormal && (isFlyer || message.isPostable || hasImages || hasVideos)
@@ -280,7 +332,7 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
       <div className="flex items-start gap-2 min-w-0 flex-1">
         <div
           className={`w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 shadow-2xs ${iconBg}`}
-          title={categoryLabel}
+          title={shownCategory}
         >
           <IconComponent className="w-4 h-4" />
         </div>
@@ -288,14 +340,14 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
           <span
             className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md border ${badge}`}
           >
-            {categoryLabel}
+            {shownCategory}
           </span>
           {(cardTitle || !isCategorized) && (
             <h3
               className="mt-1 text-[13px] font-bold text-slate-900 leading-snug tracking-tight truncate"
-              title={cardTitle || categoryLabel}
+              title={cardTitle || shownCategory}
             >
-              {cardTitle || categoryLabel}
+              {cardTitle || shownCategory}
             </h3>
           )}
         </div>
@@ -377,7 +429,7 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
                               type="button"
                               onClick={() => {
                                 setMenuOpen(false);
-                                openImageViewer(flyerImages, 0, cardTitle || categoryLabel);
+                                openImageViewer(flyerImages, 0, cardTitle || shownCategory);
                               }}
                               className="w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                             >
@@ -566,12 +618,23 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
                   <>
                     <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
                     <div className="absolute right-0 top-full mt-1 w-48 bg-white rounded-xl shadow-lg border border-slate-200/80 py-1 z-50 text-xs font-medium text-slate-700 animate-in fade-in-50 zoom-in-95">
+                      {canShareOut && (
+                        <button
+                          type="button"
+                          onClick={handleShareClick}
+                          disabled={sharing}
+                          className="w-full px-3 py-2 text-left hover:bg-blue-50 text-blue-700 flex items-center gap-2 cursor-pointer font-semibold disabled:opacity-60"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-blue-600" />
+                          <span>{sharing ? 'Sharing…' : 'Share to social'}</span>
+                        </button>
+                      )}
                       {hasImages && (
                         <button
                           type="button"
                           onClick={() => {
                             setMenuOpen(false);
-                            openImageViewer(flyerImages, 0, cardTitle || categoryLabel);
+                            openImageViewer(flyerImages, 0, cardTitle || shownCategory);
                           }}
                           className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                         >
@@ -589,7 +652,7 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
                           className="w-full px-3 py-2 text-left hover:bg-emerald-50 text-emerald-700 flex items-center gap-2 cursor-pointer font-semibold"
                         >
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Mark as Posted</span>
+                          <span>{ui.markPosted}</span>
                         </button>
                       )}
                       {(isFlyer || message.isPostable) && status !== 'posted' && (
@@ -602,7 +665,7 @@ export const ContentMessageCard: React.FC<Props> = ({ message, isHighlighted = f
                           className="w-full px-3 py-2 text-left hover:bg-amber-50 text-amber-800 flex items-center gap-2 cursor-pointer font-semibold"
                         >
                           <Pencil className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Need Revision</span>
+                          <span>{ui.needRevision}</span>
                         </button>
                       )}
                       {(isFlyer || message.isPostable || isPersonalized) && (

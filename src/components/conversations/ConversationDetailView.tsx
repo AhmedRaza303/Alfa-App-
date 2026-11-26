@@ -21,6 +21,7 @@ import {
   Languages
 } from 'lucide-react';
 import { ChatCategoryFilter, ChatPostingFilter, Message } from '../../types';
+import { L } from '../../utils/ui';
 import {
   FLYER_MAX_IMAGES,
   PERSONALIZED_MAX_IMAGES,
@@ -92,9 +93,11 @@ export const ConversationDetailView: React.FC = () => {
     setChatPostingFilter,
     chatCategoryFilter,
     setChatCategoryFilter,
+    language,
     chatFilterNavToken
   } = useApp();
 
+  const ui = L(language);
   const [inputText, setInputText] = useState('');
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // Kept in AppContext so Stats → Chat redirect survives ConversationDetailView remount
@@ -493,7 +496,7 @@ export const ConversationDetailView: React.FC = () => {
                   {activeConversation.senderName}
                 </h1>
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                  <span className="font-normal">{activeConversation.senderRole || 'Marketer'}</span>
+                  <span className="font-normal">{activeConversation.senderRole === 'Admin' ? 'Admin' : ui.marketer}</span>
                   <span className="text-slate-300">•</span>
                   <span className="inline-flex items-center gap-1 text-emerald-600 font-medium">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -540,7 +543,7 @@ export const ConversationDetailView: React.FC = () => {
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-50 cursor-pointer"
                     >
-                      View Profile
+                      {ui.viewProfile}
                     </button>
                     <button
                       type="button"
@@ -550,7 +553,7 @@ export const ConversationDetailView: React.FC = () => {
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-50 cursor-pointer"
                     >
-                      Alerts & Activity
+                      {ui.alertsActivity}
                     </button>
                   </div>
                 </>
@@ -563,7 +566,7 @@ export const ConversationDetailView: React.FC = () => {
         <header className="sticky top-0 z-30 bg-white border-b border-slate-200/80 px-4 py-2.5 shadow-2xs shrink-0">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-[15px] font-bold text-slate-900 tracking-tight truncate min-w-0">
-              Conversation
+              {ui.conversation}
             </h1>
 
             {currentUser && (
@@ -571,14 +574,14 @@ export const ConversationDetailView: React.FC = () => {
                 type="button"
                 onClick={() => setActiveTab('profile')}
                 className="flex items-center gap-2 rounded-xl pl-1 pr-0.5 py-0.5 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
-                title="Profile"
+                title={ui.viewProfile}
               >
                 <div className="text-right hidden sm:block">
                   <span className="text-xs font-bold text-slate-900 block leading-tight">
                     {currentUser.name}
                   </span>
                   <span className="text-[10px] text-slate-500 block">
-                    {currentUser.role || 'Marketer'}
+                    {ui.marketer}
                   </span>
                 </div>
                 <img
@@ -602,7 +605,7 @@ export const ConversationDetailView: React.FC = () => {
               type="search"
               value={chatSearch}
               onChange={(e) => setChatSearch(e.target.value)}
-              placeholder="Search chat text, titles…"
+              placeholder={ui.searchChat}
               className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-medium text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-blue-400"
             />
           </div>
@@ -616,10 +619,10 @@ export const ConversationDetailView: React.FC = () => {
                 className="w-full appearance-none bg-slate-50 hover:bg-slate-100 text-slate-800 text-[11px] font-semibold pl-2.5 pr-7 py-1.5 rounded-xl border border-slate-200 cursor-pointer outline-none"
                 title="Category"
               >
-                <option value="all">All categories</option>
-                <option value="flyer">Flyer</option>
-                <option value="personalized">Personalized Content</option>
-                <option value="others">Others</option>
+                <option value="all">{ui.allCategories}</option>
+                <option value="flyer">{ui.flyer}</option>
+                <option value="personalized">{ui.personalizedContent}</option>
+                <option value="others">{ui.others}</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
             </div>
@@ -632,10 +635,10 @@ export const ConversationDetailView: React.FC = () => {
                 className="w-full appearance-none bg-slate-50 hover:bg-slate-100 text-slate-800 text-[11px] font-semibold pl-2.5 pr-7 py-1.5 rounded-xl border border-slate-200 cursor-pointer outline-none"
                 title="Media type"
               >
-                <option value="all">All media</option>
-                <option value="images">Images</option>
-                <option value="videos">Videos</option>
-                <option value="text_only">Text Only</option>
+                <option value="all">{ui.allMedia}</option>
+                <option value="images">{ui.images}</option>
+                <option value="videos">{ui.videos}</option>
+                <option value="text_only">{ui.textOnly}</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
             </div>
@@ -646,48 +649,48 @@ export const ConversationDetailView: React.FC = () => {
               [
                 {
                   key: 'all' as PostingFilter,
-                  label: 'All',
+                  label: ui.all,
                   count: statusCounts.total,
                   Icon: FileText,
                   on: 'bg-blue-600 text-white border-blue-600',
                   off: 'bg-blue-50 text-blue-700 border-blue-100',
-                  title: 'All messages'
+                  title: ui.allMessages
                 },
                 {
                   key: 'pending' as PostingFilter,
-                  label: 'Pending',
+                  label: ui.pending,
                   count: statusCounts.pending,
                   Icon: Clock,
                   on: 'bg-amber-500 text-white border-amber-500',
                   off: 'bg-amber-50 text-amber-800 border-amber-100',
-                  title: 'Pending'
+                  title: ui.pending
                 },
                 {
                   key: 'posted' as PostingFilter,
-                  label: 'Posted',
+                  label: ui.posted,
                   count: statusCounts.posted,
                   Icon: CheckCircle2,
                   on: 'bg-emerald-600 text-white border-emerald-600',
                   off: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-                  title: 'Posted'
+                  title: ui.posted
                 },
                 {
                   key: 'not_posted' as PostingFilter,
-                  label: 'Revision',
+                  label: ui.revision,
                   count: statusCounts.notPosted,
                   Icon: XCircle,
                   on: 'bg-rose-600 text-white border-rose-600',
                   off: 'bg-rose-50 text-rose-700 border-rose-100',
-                  title: 'Revision Requested'
+                  title: ui.revisionRequested
                 },
                 {
                   key: 'language_requested' as PostingFilter,
-                  label: 'Lang',
+                  label: ui.lang,
                   count: statusCounts.languageRequested,
                   Icon: Languages,
                   on: 'bg-indigo-600 text-white border-indigo-600',
                   off: 'bg-indigo-50 text-indigo-700 border-indigo-100',
-                  title: 'Language Requested'
+                  title: ui.languageRequested
                 }
               ] as const
             ).map((chip) => {
@@ -719,14 +722,14 @@ export const ConversationDetailView: React.FC = () => {
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
-              {filteredMessages.length}/{activeConversation.messages.length} shown
+              {filteredMessages.length}/{activeConversation.messages.length} {ui.shown}
             </span>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={handleClearFilters}
                 className="h-7 px-2 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-100 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                title="Clear filters"
+                title={ui.clearFilters}
               >
                 <RotateCcw className="w-3 h-3" />
                 Clear
@@ -760,7 +763,7 @@ export const ConversationDetailView: React.FC = () => {
               onClick={handleClearFilters}
               className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
             >
-              Clear Filters
+              {ui.clearFilters}
             </button>
           </div>
         ) : (
@@ -892,9 +895,9 @@ export const ConversationDetailView: React.FC = () => {
                     title="Content type"
                     className="appearance-none max-w-[7.5rem] text-[11px] font-bold bg-white text-slate-800 rounded-full pl-2.5 pr-6 py-1.5 border border-slate-200 cursor-pointer outline-none hover:border-blue-400 focus:ring-1 focus:ring-blue-400"
                   >
-                    <option value="flyer">Flyer</option>
-                    <option value="personalized">Personalized</option>
-                    <option value="normal">Normal</option>
+                    <option value="flyer">{ui.flyer}</option>
+                    <option value="personalized">{ui.personalized}</option>
+                    <option value="normal">{ui.normal}</option>
                   </select>
                   <ChevronDown className="w-3 h-3 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
                 </div>
@@ -1020,7 +1023,7 @@ export const ConversationDetailView: React.FC = () => {
                     attachedVideos.length === 0
                   }
                   className="w-8 h-8 rounded-full bg-[#0066f5] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
-                  aria-label="Send"
+                  aria-label={ui.send}
                 >
                   <Send className="w-3.5 h-3.5 text-white -mr-0.5" />
                 </button>
@@ -1035,7 +1038,7 @@ export const ConversationDetailView: React.FC = () => {
                   type="text"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
-                  placeholder="Type a message..."
+                  placeholder={ui.typeMessage}
                   className="w-full bg-transparent text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 outline-none"
                 />
               </div>
@@ -1043,7 +1046,7 @@ export const ConversationDetailView: React.FC = () => {
                 type="submit"
                 disabled={!inputText.trim()}
                 className="w-9 h-9 rounded-full bg-[#0066f5] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 shadow-xs cursor-pointer transition-all active:scale-95"
-                aria-label="Send"
+                aria-label={ui.send}
               >
                 <Send className="w-4 h-4 text-white -mr-0.5" />
               </button>

@@ -32,6 +32,7 @@ export const AppShell: React.FC = () => {
     activeTab,
     activeConversationId,
     activeConversation,
+    activeTicketId,
     currentUser,
     tourReplayToken,
     completePageTour
@@ -242,8 +243,11 @@ export const AppShell: React.FC = () => {
           }`}
         >
           {/* Top Header (shown on inbox list and notifications/profile tabs) */}
-          {(activeTab !== 'conversations' ||
-            (!isMarketer && (!activeConversationId || !activeConversation))) && <Header />}
+          {!(
+            (activeTab === 'conversations' &&
+              (isMarketer || Boolean(activeConversationId && activeConversation))) ||
+            (activeTab === 'leads' && Boolean(activeTicketId))
+          ) && <Header />}
 
           {/* Content Body */}
           <main className="flex-1 overflow-hidden flex flex-col min-h-0">

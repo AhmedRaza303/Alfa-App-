@@ -29,6 +29,9 @@ export type AppLanguage = 'en' | 'es';
 
 export type FlyerLanguage = 'en' | 'es';
 
+/** Marketer content preference on signup — content itself is still English or Spanish */
+export type PreferredFlyerLanguage = FlyerLanguage | 'both';
+
 /** Languages a marketer can request — same as app (English & Spanish only) */
 export type RequestableContentLanguage = FlyerLanguage;
 
@@ -52,18 +55,18 @@ export type FlyerCategory =
   | 'work_injury'
   | 'car_accident'
   | 'truck_accident'
-  | 'motorcycle_accident'
-  | 'slip_fall'
-  | 'workers_comp'
-  | 'medical_malpractice'
-  | 'product_liability'
-  | 'dog_bite'
-  | 'wrongful_death';
+  | 'motorcycle_accident';
 
 export type ContentCategory = 'flyer' | 'personalized' | 'normal';
 
 /** Admin-managed pipeline status for a captured lead */
-export type LeadSubmissionStatus = 'new' | 'in_progress' | 'rejected';
+export type LeadSubmissionStatus = 'new' | 'in_progress' | 'qualified' | 'drop' | 'rejected';
+
+export interface LeadAttachment {
+  fileName: string;
+  mimeType: string;
+  dataUrl: string;
+}
 
 export interface Lead {
   id: string;
@@ -72,11 +75,47 @@ export interface Lead {
   email: string;
   accidentType: FlyerCategory;
   notes: string;
+  /** Optional photos or PDFs attached when the lead is captured */
+  attachments?: LeadAttachment[];
   createdByUserId: string;
   createdByName: string;
   createdAt: string;
   /** Admin updates this; defaults to new */
   submissionStatus: LeadSubmissionStatus;
+}
+
+/** Conversation opened for a lead — one ticket per lead */
+export type TicketStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface TicketMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  text: string;
+  createdAt: string;
+  /** Users who have already seen this comment */
+  readByUserIds?: string[];
+}
+
+export interface Ticket {
+  id: string;
+  number: string;
+  leadId: string;
+  leadName: string;
+  leadPhone: string;
+  subject: string;
+  status: TicketStatus;
+  createdByUserId: string;
+  createdByName: string;
+  /** Lead owner — the marketer side of the ticket conversation */
+  marketerUserId: string;
+  marketerName: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: TicketMessage[];
+  /** Users who still have an unread update on this ticket */
+  unreadUserIds: string[];
 }
 
 export interface User {
@@ -98,8 +137,7 @@ export interface User {
   rejectionReason?: string;
   // Preferences & Location
   applicationLanguage?: AppLanguage;
-  preferredFlyerLanguage?: FlyerLanguage;
-  preferredFlyerCategories?: FlyerCategory[];
+  preferredFlyerLanguage?: PreferredFlyerLanguage;
   country?: string;
   countryCode?: string;
   state?: string;
@@ -232,6 +270,7 @@ export type NotificationType =
   | 'new_message'
   | 'message_update'
   | 'lead_update'
+  | 'ticket_message'
   | 'team_application'
   | 'message'
   | 'content_required'
@@ -254,6 +293,7 @@ export interface NotificationItem {
   conversationId?: string;
   messageId?: string;
   leadId?: string;
+  ticketId?: string;
   /** Referred team member (for team_application alerts) */
   relatedUserId?: string;
 }

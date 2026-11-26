@@ -29,6 +29,7 @@ import {
   CalendarClock
 } from 'lucide-react';
 import { ContentCategory } from '../../types';
+import { L } from '../../utils/ui';
 import { useShellLayout } from '../../context/ShellLayoutContext';
 import {
   FLYER_MAX_IMAGES,
@@ -65,8 +66,10 @@ export const BulkContentSenderView: React.FC = () => {
     scheduleBulkSend,
     upcomingScheduledCount,
     setActiveTab,
-    showToast
+    showToast,
+    language
   } = useApp();
+  const ui = L(language);
   const { isExpandedShell } = useShellLayout();
 
   // Core Form State (hooks before any early return)
@@ -493,7 +496,7 @@ export const BulkContentSenderView: React.FC = () => {
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>Preview</span>
+                <span>{ui.preview}</span>
                 {hasContent && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
               </button>
             </div>

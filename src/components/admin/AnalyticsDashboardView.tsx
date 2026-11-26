@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useShellLayout } from '../../context/ShellLayoutContext';
 import { ContentCategory, PostingStatus } from '../../types';
-import { getFlyerCategoryLabel } from '../../utils/flyerCategories';
+import { getFlyerCategoryLabel, isLeadType } from '../../utils/flyerCategories';
+import { L } from '../../utils/ui';
 import {
   BarChart3,
   CheckCircle2,
@@ -79,6 +80,7 @@ export const AnalyticsDashboardView: React.FC = () => {
     pendingMarketerRequestsCount
   } = useApp();
   const { isExpandedShell } = useShellLayout();
+  const ui = L(language);
 
   const stats = useMemo(() => {
     let total = 0;
@@ -167,6 +169,7 @@ export const AnalyticsDashboardView: React.FC = () => {
       { id: string; name: string; avatar: string; count: number }
     >();
     for (const lead of leads) {
+      if (!isLeadType(lead.accidentType)) continue;
       leadTypeMap.set(lead.accidentType, (leadTypeMap.get(lead.accidentType) || 0) + 1);
       const owner = leadOwnerMap.get(lead.createdByUserId) || {
         id: lead.createdByUserId,
@@ -208,7 +211,7 @@ export const AnalyticsDashboardView: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center h-full p-6 text-center bg-slate-50">
         <BarChart3 className="w-10 h-10 text-slate-300 mb-3" />
-        <p className="text-sm font-bold text-slate-800">Admin access required</p>
+        <p className="text-sm font-bold text-slate-800">{ui.adminOnly}</p>
         <p className="text-xs text-slate-500 mt-1 max-w-xs">
           Analytics is available only to Alfa Operations administrators.
         </p>
@@ -315,12 +318,12 @@ export const AnalyticsDashboardView: React.FC = () => {
                 <div className="text-sky-700 opacity-80">
                   <ClipboardList className="w-4 h-4" />
                 </div>
-                <span className="text-[10px] font-bold text-sky-600">View all →</span>
+                <span className="text-[10px] font-bold text-sky-600">{ui.viewAll}</span>
               </div>
               <p className="text-lg font-extrabold leading-none tracking-tight text-sky-800 mt-1">
                 {stats.leadTotal}
               </p>
-              <p className="text-[10px] font-semibold mt-1 text-sky-700/80">Total leads captured</p>
+              <p className="text-[10px] font-semibold mt-1 text-sky-700/80">{ui.totalLeads}</p>
             </button>
           </div>
 
@@ -383,7 +386,7 @@ export const AnalyticsDashboardView: React.FC = () => {
           </div>
 
           {stats.leadTotal === 0 ? (
-            <p className="text-xs text-slate-400 py-2">No leads captured yet.</p>
+            <p className="text-xs text-slate-400 py-2">{ui.noLeadsCaptured}</p>
           ) : (
             <div className="space-y-3">
               <div className="space-y-2">
@@ -515,7 +518,7 @@ export const AnalyticsDashboardView: React.FC = () => {
             </span>
           </div>
           {stats.reasons.length === 0 ? (
-            <p className="text-xs text-slate-400 py-2">No not-posted items yet.</p>
+            <p className="text-xs text-slate-400 py-2">{ui.noNotPosted}</p>
           ) : (
             <div className="space-y-2">
               {stats.reasons.map((r) => (
@@ -547,7 +550,7 @@ export const AnalyticsDashboardView: React.FC = () => {
             </span>
           </div>
           {stats.marketers.length === 0 ? (
-            <p className="text-xs text-slate-400 py-2">No creatives sent yet.</p>
+            <p className="text-xs text-slate-400 py-2">{ui.noCreatives}</p>
           ) : (
             <ul className="space-y-2">
               {stats.marketers.map((m, idx) => (

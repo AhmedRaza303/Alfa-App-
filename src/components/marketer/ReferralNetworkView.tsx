@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { L } from '../../utils/ui';
 import { useShellLayout } from '../../context/ShellLayoutContext';
 import {
   getReferralDownline,
   getReferralNetworkSummary
 } from '../../utils/referrals';
-import { ApprovalStatus, ReferralRelationType } from '../../types';
+import { ApprovalStatus, ReferralRelationType, User } from '../../types';
 import {
   Link2,
   Copy,
@@ -31,6 +32,20 @@ function statusMeta(status: ApprovalStatus | undefined) {
   return { label: 'Approved', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
 }
 
+/** Members from the viewer down to this person: direct hop first, member last. */
+function referralChain(users: User[], memberId: string, rootId: string): User[] {
+  const byId = new Map(users.map((u) => [u.id, u]));
+  const up: User[] = [];
+  let cur = byId.get(memberId);
+  let guard = 0;
+  while (cur && cur.id !== rootId && guard < 20) {
+    up.push(cur);
+    cur = cur.referredByUserId ? byId.get(cur.referredByUserId) : undefined;
+    guard += 1;
+  }
+  return up.reverse();
+}
+
 function formatOnboarded(iso?: string) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -43,13 +58,15 @@ function formatOnboarded(iso?: string) {
 }
 
 export const ReferralNetworkView: React.FC = () => {
-  const { currentUser, users, getReferralLinkForUser, showToast, setActiveTab } = useApp();
+  const { currentUser, users, getReferralLinkForUser, showToast, setActiveTab, language } = useApp();
+  const ui = L(language);
   const { isExpandedShell } = useShellLayout();
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [relationFilter, setRelationFilter] = useState<RelationFilter>('all');
   const [search, setSearch] = useState('');
+  const [openIndirectId, setOpenIndirectId] = useState<string | null>(null);
 
   const link = getReferralLinkForUser() || '';
   const code = currentUser?.referralCode || '';
@@ -87,7 +104,7 @@ export const ReferralNetworkView: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center h-full p-6 text-center bg-slate-50">
         <Users className="w-10 h-10 text-slate-300 mb-3" />
-        <p className="text-sm font-bold text-slate-800">Marketer referrals only</p>
+        <p className="text-sm font-bold text-slate-800">{ui.referralsOnly}</p>
         <button
           type="button"
           onClick={() => setActiveTab('conversations')}
@@ -214,7 +231,7 @@ export const ReferralNetworkView: React.FC = () => {
             <p className="text-xl font-extrabold text-sky-950 leading-none tabular-nums">
               {summary.directCount}
             </p>
-            <p className="text-[9px] font-semibold text-sky-800/70 mt-1">You onboarded</p>
+            <p className="text-[9px] font-semibold text-sky-800/70 mt-1">{ui.youOnboarded}</p>
           </div>
           <div className="rounded-2xl border border-amber-100 bg-amber-50/80 p-3 shadow-2xs">
             <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-amber-800/80 mb-1">
@@ -223,7 +240,7 @@ export const ReferralNetworkView: React.FC = () => {
             <p className="text-xl font-extrabold text-amber-950 leading-none tabular-nums">
               {summary.indirectCount}
             </p>
-            <p className="text-[9px] font-semibold text-amber-800/70 mt-1">Downline</p>
+            <p className="text-[9px] font-semibold text-amber-800/70 mt-1">{ui.downline}</p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-2xs">
             <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">
@@ -232,7 +249,7 @@ export const ReferralNetworkView: React.FC = () => {
             <p className="text-xl font-extrabold text-slate-900 leading-none tabular-nums">
               {summary.totalNetwork}
             </p>
-            <p className="text-[9px] font-semibold text-slate-500 mt-1">Full network</p>
+            <p className="text-[9px] font-semibold text-slate-500 mt-1">{ui.fullNetwork}</p>
           </div>
         </section>
 
@@ -282,7 +299,7 @@ export const ReferralNetworkView: React.FC = () => {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name…"
+              placeholder={ui.searchName}
               className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-blue-400"
             />
           </div>
@@ -290,7 +307,7 @@ export const ReferralNetworkView: React.FC = () => {
           {filtered.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-8 text-center px-3">
               <Network className="w-7 h-7 text-slate-300 mx-auto mb-2" />
-              <p className="text-xs font-bold text-slate-700">No referrals here</p>
+              <p className="text-xs font-bold text-slate-700">{ui.noReferrals}</p>
               <p className="text-[11px] text-slate-400 mt-1 max-w-[240px] mx-auto">
                 {downline.length === 0
                   ? 'Share your link or code to grow your network.'
@@ -301,12 +318,43 @@ export const ReferralNetworkView: React.FC = () => {
             <ul className="space-y-2">
               {filtered.map((entry) => {
                 const st = statusMeta(entry.user.approvalStatus);
+                const isIndirect = entry.relation === 'indirect';
+                const open = isIndirect && openIndirectId === entry.user.id;
+                const chain = open
+                  ? referralChain(users, entry.user.id, currentUser.id)
+                  : [];
+                const referrer = users.find((u) => u.id === entry.referredByUserId);
+                const yourDirect = chain[0];
                 return (
-                  <li
-                    key={entry.user.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/80 p-2.5"
-                  >
-                    <div className="flex items-start gap-2.5">
+                  <li key={entry.user.id}>
+                    <div
+                      role={isIndirect ? 'button' : undefined}
+                      tabIndex={isIndirect ? 0 : undefined}
+                      aria-expanded={isIndirect ? open : undefined}
+                      onClick={
+                        isIndirect
+                          ? () =>
+                              setOpenIndirectId((id) =>
+                                id === entry.user.id ? null : entry.user.id
+                              )
+                          : undefined
+                      }
+                      onKeyDown={
+                        isIndirect
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setOpenIndirectId((id) =>
+                                  id === entry.user.id ? null : entry.user.id
+                                );
+                              }
+                            }
+                          : undefined
+                      }
+                      className={`flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-left ${
+                        isIndirect ? 'cursor-pointer hover:border-amber-200' : ''
+                      }`}
+                    >
                       <img
                         src={entry.user.avatar}
                         alt=""
@@ -336,10 +384,10 @@ export const ReferralNetworkView: React.FC = () => {
                               <Globe2 className="w-3 h-3 shrink-0" />
                               {entry.user.country || '—'}
                             </p>
-                            {entry.relation === 'indirect' && (
-                              <p className="mt-1 text-[10px] text-slate-400 font-medium truncate">
-                                Via {entry.referredByName}
-                              </p>
+                            {isIndirect && (
+                              <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-1.5 py-0.5">
+                                {ui.via} {entry.referredByName}
+                              </span>
                             )}
                           </div>
                           <div className="shrink-0 text-right">
@@ -353,6 +401,58 @@ export const ReferralNetworkView: React.FC = () => {
                             </p>
                           </div>
                         </div>
+                        {open && referrer && (
+                          <div className="mt-2 rounded-lg border border-amber-200 bg-white px-2.5 py-2">
+                            <p className="text-[9px] font-bold uppercase tracking-wider text-amber-700">
+                              {ui.referredBy}
+                            </p>
+                            <div className="flex items-center gap-2 mt-1.5">
+                              <img
+                                src={referrer.avatar}
+                                alt=""
+                                className="w-8 h-8 rounded-full object-cover border border-amber-100 shrink-0"
+                                referrerPolicy="no-referrer"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-extrabold text-slate-900 truncate">
+                                  {referrer.name}
+                                </p>
+                                <p className="text-[10px] font-semibold text-slate-500 truncate">
+                                  {yourDirect?.id === referrer.id
+                                    ? ui.yourDirectReferral
+                                    : `${ui.throughYourDirect} · ${yourDirect?.name || referrer.name}`}
+                                </p>
+                              </div>
+                            </div>
+                            <p className="mt-1.5 text-[11px] text-slate-600 leading-snug">
+                              {entry.user.name} {ui.joinedUsing} {referrer.name}.
+                            </p>
+                            {chain.length > 0 && (
+                              <div className="mt-2">
+                                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                                  {ui.referralPath}
+                                </p>
+                                <p className="text-[11px] font-semibold text-slate-700 leading-relaxed">
+                                  <span className="text-blue-700">{ui.you}</span>
+                                  {chain.map((person) => (
+                                    <span key={person.id}>
+                                      <span className="text-slate-300"> → </span>
+                                      <span
+                                        className={
+                                          person.id === entry.user.id
+                                            ? 'text-slate-900'
+                                            : 'text-amber-800'
+                                        }
+                                      >
+                                        {person.name}
+                                      </span>
+                                    </span>
+                                  ))}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </li>

@@ -11,7 +11,10 @@ import {
   ScheduledSend,
   AppLanguage,
   Lead,
+  LeadAttachment,
   LeadSubmissionStatus,
+  Ticket,
+  TicketStatus,
   FlyerCategory,
   ReactionEmoji,
   MessageReaction,
@@ -22,7 +25,8 @@ import {
   ChatPostingFilter,
   ChatCategoryFilter
 } from '../types';
-import { isLeadLocked, normalizeLead } from '../utils/leads';
+import { normalizeLead, submissionStatusLabel } from '../utils/leads';
+import { nextTicketNumber, ticketStatusLabel, commentCode } from '../utils/tickets';
 import {
   INITIAL_USERS,
   INITIAL_ACTIONS,
@@ -30,7 +34,7 @@ import {
   INITIAL_NOTIFICATIONS,
   INITIAL_LEADS
 } from '../data/mockData';
-import { resolveImageUrl, ONLINE_FLYER_URLS } from '../utils/imageAssets';
+import { resolveImageUrl } from '../utils/imageAssets';
 import {
   compactConversationsForStorage,
   compactMediaUrl,
@@ -54,6 +58,119 @@ import {
   sortNotifications
 } from '../utils/notifications';
 
+const ADMIN_AVATAR =
+  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=256&q=80';
+
+/** Fresh Admin ↔ Marketer inbox so new accounts never land on a blank Conversation */
+function buildMarketerWelcomeConversation(
+  marketerId: string,
+  marketerName: string,
+  _marketerAvatar?: string
+): Conversation {
+  const convId = `conv-admin-${marketerId}`;
+  const nowLabel = 'Just now';
+  return {
+    id: convId,
+    userId: marketerId,
+    senderId: 'user-admin',
+    senderName: 'Admin',
+    senderAvatar: ADMIN_AVATAR,
+    senderRole: 'Corporate Operations',
+    senderCompany: 'Alfa Operations',
+    isOnline: true,
+    lastMessage: `Welcome to the team, ${marketerName}!`,
+    lastMessageTime: nowLabel,
+    unreadCount: 1,
+    messages: [
+      {
+        id: `msg-welcome-txt-${marketerId}`,
+        conversationId: convId,
+        senderId: 'user-admin',
+        senderName: 'Admin',
+        senderAvatar: ADMIN_AVATAR,
+        isSenderMe: false,
+        type: 'text',
+        text: `Welcome to the team, ${marketerName}! Your account is ready — new campaigns from Admin will appear here.`,
+        timestamp: nowLabel,
+        isPostable: false,
+        contentCategory: 'normal',
+        isRead: false
+      }
+    ]
+  };
+}
+
+/** Admin-side thread for the same new marketer */
+function buildAdminThreadForMarketer(
+  marketerId: string,
+  marketerName: string,
+  marketerAvatar: string
+): Conversation {
+  const welcome = buildMarketerWelcomeConversation(marketerId, marketerName, marketerAvatar);
+  return {
+    ...welcome,
+    id: `conv-${marketerId}-admin`,
+    userId: 'user-admin',
+    senderId: marketerId,
+    senderName: marketerName,
+    senderAvatar: marketerAvatar || ADMIN_AVATAR,
+    senderRole: 'Marketer',
+    senderCompany: 'BrandPulse Agency',
+    lastMessage: welcome.lastMessage,
+    unreadCount: 0,
+    messages: welcome.messages.map((m) => ({
+      ...m,
+      conversationId: `conv-${marketerId}-admin`
+    }))
+  };
+}
+
+/** Remove auto-seeded welcome flyer cards left in localStorage from older builds */
+function isSeededWelcomeFlyer(m: Message): boolean {
+  return (
+    m.id.startsWith('msg-welcome-flyer-') ||
+    m.id.startsWith('msg-welcome-trio-')
+  );
+}
+
+function stripSeededWelcomeFlyers(
+  map: Record<string, Conversation[]>
+): Record<string, Conversation[]> {
+  const out: Record<string, Conversation[]> = {};
+  for (const [uid, convs] of Object.entries(map)) {
+    out[uid] = convs.map((c) => {
+      const hadSeedFlyer = c.messages.some(isSeededWelcomeFlyer);
+      if (!hadSeedFlyer) return c;
+
+      const messages = c.messages
+        .filter((m) => !isSeededWelcomeFlyer(m))
+        .map((m) => {
+          if (
+            m.id.startsWith('msg-welcome-txt-') &&
+            m.text.includes('first campaign delivery')
+          ) {
+            const nameMatch = m.text.match(/Welcome to the team, (.+?)!/);
+            const name = nameMatch?.[1] || 'there';
+            return {
+              ...m,
+              text: `Welcome to the team, ${name}! Your account is ready — new campaigns from Admin will appear here.`
+            };
+          }
+          return m;
+        });
+
+      const last = messages[messages.length - 1];
+      return {
+        ...c,
+        messages,
+        lastMessage: last?.text || last?.campaignName || c.lastMessage,
+        unreadCount: messages.filter((m) => m.isRead === false).length
+      };
+    });
+  }
+  return out;
+}
+
 interface ToastState {
   id: number;
   message: string;
@@ -65,6 +182,7 @@ interface ImageViewerState {
   images: string[];
   activeIndex: number;
   title?: string;
+  filenames?: string[];
 }
 
 export interface SendMessageOptions {
@@ -156,19 +274,18 @@ interface AppContextType {
     email: string;
     accidentType: FlyerCategory;
     notes: string;
+    attachments?: LeadAttachment[];
   }) => void;
-  updateLead: (
-    leadId: string,
-    data: {
-      fullName: string;
-      phone: string;
-      email: string;
-      accidentType: FlyerCategory;
-      notes: string;
-    }
-  ) => void;
-  deleteLead: (leadId: string) => void;
   updateLeadSubmissionStatus: (leadId: string, status: LeadSubmissionStatus) => void;
+
+  // Tickets opened on behalf of a lead
+  tickets: Ticket[];
+  activeTicketId: string | null;
+  openTicket: (ticketId: string) => void;
+  closeTicket: () => void;
+  createTicketForLead: (leadId: string, openingText?: string) => void;
+  sendTicketMessage: (ticketId: string, text: string) => void;
+  updateTicketStatus: (ticketId: string, status: TicketStatus) => void;
 
   // Modal for Not Posted
   notPostedModal: {
@@ -208,7 +325,12 @@ interface AppContextType {
 
   // Image Lightbox / Viewer
   imageViewer: ImageViewerState;
-  openImageViewer: (images: string[], index?: number, title?: string) => void;
+  openImageViewer: (
+    images: string[],
+    index?: number,
+    title?: string,
+    filenames?: string[]
+  ) => void;
   closeImageViewer: () => void;
   nextImage: () => void;
   prevImage: () => void;
@@ -230,23 +352,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Registered users state
   const [users, setUsers] = useState<User[]>(() => {
     const mergeReferralSeed = (list: User[]): User[] => {
+      const stripCategories = (u: User): User => {
+        if (!('preferredFlyerCategories' in u)) return u;
+        const next = { ...u } as User & { preferredFlyerCategories?: unknown };
+        delete next.preferredFlyerCategories;
+        return next;
+      };
       const byEmail = new Map(list.map((u) => [u.email.toLowerCase(), u]));
       const merged = list.map((u) => {
         const seed = INITIAL_USERS.find(
           (s) => s.id === u.id || s.email.toLowerCase() === u.email.toLowerCase()
         );
-        if (!seed) return u;
+        if (!seed) return stripCategories(u);
         const completedTourPages =
           u.completedTourPages ??
           seed.completedTourPages ??
           (u.hasCompletedTour || seed.hasCompletedTour ? [...TOUR_PAGES] : []);
-        return {
+        return stripCategories({
           ...u,
           referralCode: u.referralCode || seed.referralCode,
           referredByUserId: u.referredByUserId ?? seed.referredByUserId,
           isTourDemo: seed.isTourDemo ?? u.isTourDemo,
           completedTourPages: seed.isTourDemo ? [] : completedTourPages
-        };
+        });
       });
       for (const seed of INITIAL_USERS) {
         if (!byEmail.has(seed.email.toLowerCase())) {
@@ -382,21 +510,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = localStorage.getItem('marketpulse_conversations_v4');
     if (!saved) return INITIAL_CONVERSATIONS;
     try {
-      const parsed = JSON.parse(saved);
-      const merged: Record<string, Conversation[]> = { ...INITIAL_CONVERSATIONS };
-      for (const uid of Object.keys(INITIAL_CONVERSATIONS)) {
+      const parsed = JSON.parse(saved) as Record<string, Conversation[]>;
+      // Keep INITIAL demo inboxes AND any signup marketer keys from storage
+      const merged: Record<string, Conversation[]> = {};
+      const allUids = new Set([
+        ...Object.keys(INITIAL_CONVERSATIONS),
+        ...Object.keys(parsed || {})
+      ]);
+      for (const uid of allUids) {
         const existing = parsed[uid] || [];
         const initList = INITIAL_CONVERSATIONS[uid] || [];
         const existingIds = new Set(existing.map((c: Conversation) => c.id));
         const missing = initList.filter((c) => !existingIds.has(c.id));
         merged[uid] = normalizeConv([...existing, ...missing]);
       }
+      const cleaned = stripSeededWelcomeFlyers(merged);
       // Immediately rewrite compacted data so quota is freed
       safeSetLocalStorage(
         'marketpulse_conversations_v4',
-        JSON.stringify(compactConversationsForStorage(merged))
+        JSON.stringify(compactConversationsForStorage(cleaned))
       );
-      return merged;
+      return cleaned;
     } catch {
       return INITIAL_CONVERSATIONS;
     }
@@ -449,6 +583,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return INITIAL_LEADS.map(normalizeLead);
     }
   });
+
+  const [tickets, setTickets] = useState<Ticket[]>(() => {
+    const saved = localStorage.getItem('marketpulse_tickets_v1');
+    if (!saved) return [];
+    try {
+      const parsed = JSON.parse(saved);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((ticket) => ({
+        ...ticket,
+        number: commentCode(ticket.number),
+        unreadUserIds: ticket.unreadUserIds || [],
+        messages: Array.isArray(ticket.messages) ? ticket.messages : []
+      }));
+    } catch {
+      return [];
+    }
+  });
+  const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
 
   // Content calendar — scheduled bulk sends
   const [scheduledSends, setScheduledSends] = useState<ScheduledSend[]>(() => {
@@ -550,8 +702,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [notificationsMap]);
 
   useEffect(() => {
-    localStorage.setItem('marketpulse_leads_v1', JSON.stringify(leads));
+    const ok = safeSetLocalStorage('marketpulse_leads_v1', JSON.stringify(leads));
+    if (!ok) {
+      console.warn('Lead storage skipped: browser quota exceeded');
+    }
   }, [leads]);
+
+  useEffect(() => {
+    const ok = safeSetLocalStorage('marketpulse_tickets_v1', JSON.stringify(tickets));
+    if (!ok) {
+      console.warn('Ticket storage skipped: browser quota exceeded');
+    }
+  }, [tickets]);
 
   useEffect(() => {
     localStorage.setItem('marketpulse_language_requests_v1', JSON.stringify(languageRequests));
@@ -1749,14 +1911,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   // Image Lightbox Viewer
-  const openImageViewer = useCallback((images: string[], index = 0, title?: string) => {
-    setImageViewer({
-      isOpen: true,
-      images,
-      activeIndex: Math.max(0, Math.min(index, images.length - 1)),
-      title
-    });
-  }, []);
+  const openImageViewer = useCallback(
+    (images: string[], index = 0, title?: string, filenames?: string[]) => {
+      setImageViewer({
+        isOpen: true,
+        images,
+        activeIndex: Math.max(0, Math.min(index, images.length - 1)),
+        title,
+        filenames
+      });
+    },
+    []
+  );
 
   const closeImageViewer = useCallback(() => {
     setImageViewer((prev) => ({ ...prev, isOpen: false }));
@@ -1811,7 +1977,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setLanguage = useCallback((lang: AppLanguage) => {
     setLanguageState(lang);
     localStorage.setItem('marketpulse_lang', lang);
-  }, []);
+    document.documentElement.lang = lang;
+    if (!currentUserId) return;
+    setUsers((prev) =>
+      prev.map((u) => (u.id === currentUserId ? { ...u, applicationLanguage: lang } : u))
+    );
+  }, [currentUserId]);
+
+  useEffect(() => {
+    const preferred = currentUser?.applicationLanguage;
+    if (!preferred || preferred === language) return;
+    setLanguageState(preferred);
+    localStorage.setItem('marketpulse_lang', preferred);
+    document.documentElement.lang = preferred;
+  }, [currentUser?.id, currentUser?.applicationLanguage, language]);
 
   const t = useMemo(() => getTranslation(language), [language]);
 
@@ -1833,6 +2012,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : u
         )
       );
+
+      // Ensure inbox exists before they log in
+      if (applicant) {
+        setConversationsMap((prev) => {
+          if ((prev[userId] || []).length > 0) return prev;
+          const welcome = buildMarketerWelcomeConversation(
+            userId,
+            applicant.name,
+            applicant.avatar
+          );
+          const adminThreadId = `conv-${userId}-admin`;
+          const adminList = prev['user-admin'] || [];
+          const hasAdminThread = adminList.some((c) => c.id === adminThreadId);
+          return {
+            ...prev,
+            [userId]: [welcome],
+            'user-admin': hasAdminThread
+              ? adminList
+              : [
+                  buildAdminThreadForMarketer(
+                    userId,
+                    applicant.name,
+                    applicant.avatar
+                  ),
+                  ...adminList
+                ]
+          };
+        });
+      }
 
       pushNotification(userId, {
         type: 'approval_update',
@@ -1994,6 +2202,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       setSignupSuccessMessage(null);
+      const nextLang = user.applicationLanguage || language;
+      setLanguageState(nextLang);
+      localStorage.setItem('marketpulse_lang', nextLang);
+      document.documentElement.lang = nextLang;
+      if (!user.applicationLanguage) {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === user.id ? { ...u, applicationLanguage: nextLang } : u))
+        );
+      }
       setCurrentUserId(user.id);
       setIsAuthenticated(true);
       setTargetMessageId(null);
@@ -2001,9 +2218,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAuthView('app');
 
       if (user.role === 'Marketer') {
-        const userConvs = conversationsMap[user.id] || INITIAL_CONVERSATIONS[user.id] || [];
-        const assigned = userConvs[0];
-        setActiveConversationId(assigned ? assigned.id : 'conv-marketer-assigned');
+        // Drop old seeded "Weekly Social Media Creatives" welcome flyer if still stored
+        const cleaned = stripSeededWelcomeFlyers(conversationsMap);
+        const existing = cleaned[user.id] || INITIAL_CONVERSATIONS[user.id] || [];
+        let assigned = existing[0];
+
+        if (!assigned) {
+          assigned = buildMarketerWelcomeConversation(
+            user.id,
+            user.name,
+            user.avatar
+          );
+          const adminList = cleaned['user-admin'] || [];
+          const adminThreadId = `conv-${user.id}-admin`;
+          const hasAdminThread = adminList.some((c) => c.id === adminThreadId);
+          setConversationsMap({
+            ...cleaned,
+            [user.id]: [assigned],
+            'user-admin': hasAdminThread
+              ? adminList
+              : [
+                  buildAdminThreadForMarketer(user.id, user.name, user.avatar),
+                  ...adminList
+                ]
+          });
+        } else {
+          setConversationsMap(cleaned);
+        }
+
+        setActiveConversationId(assigned.id);
       } else {
         // Admin logs into All Marketers inbox directly
         setActiveConversationId(null);
@@ -2012,7 +2255,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast(`Welcome back, ${user.name}!`, 'success');
       return { success: true, user, approvalStatus: user.approvalStatus };
     },
-    [users, conversationsMap, showToast]
+    [users, conversationsMap, showToast, language]
   );
 
   // Create Account per requirement:
@@ -2045,7 +2288,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         completedTourPages: [],
         registeredAt: newUserData.registeredAt || new Date().toISOString(),
         referralCode,
-        referredByUserId: referrerId
+        referredByUserId: referrerId,
+        applicationLanguage: newUserData.applicationLanguage || language
       };
 
       setUsers((prev) => ensureAllReferralCodes([...prev, newUser]));
@@ -2056,60 +2300,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'Account created successfully. Your registration is pending admin approval — you can log in after approval.'
       );
 
-      // Seed fresh inbox for new marketer so their dashboard is ready upon login
+      // Seed Admin ↔ Marketer inbox (also appears in Admin conversations)
+      const welcomeConv = buildMarketerWelcomeConversation(
+        newId,
+        newUser.name,
+        newUser.avatar
+      );
+      const adminThread = buildAdminThreadForMarketer(
+        newId,
+        newUser.name,
+        newUser.avatar
+      );
+
       setConversationsMap((prev) => ({
         ...prev,
-        [newId]: [
-          {
-            id: `conv-raphael-${newId}`,
-            userId: newId,
-            senderId: 'contact-raphael',
-            senderName: 'Raphael Rivera Berríos',
-            senderAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=256&q=80',
-            senderRole: 'Creative Director',
-            senderCompany: 'Horizon Studio',
-            isOnline: true,
-            lastMessage: 'Welcome to MarketPulse! 3 campaign flyers in package awaiting action.',
-            lastMessageTime: 'Just now',
-            unreadCount: 1,
-            messages: [
-              {
-                id: `msg-welcome-txt-${newId}`,
-                conversationId: `conv-raphael-${newId}`,
-                senderId: 'contact-raphael',
-                senderName: 'Raphael Rivera Berríos',
-                senderAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=256&q=80',
-                isSenderMe: false,
-                type: 'text',
-                text: `Welcome to the team, ${newUser.name}! Here is your first campaign delivery with 3 creative flyers.`,
-                timestamp: 'Just now',
-                isPostable: false
-              },
-              {
-                id: `msg-welcome-trio-${newId}`,
-                conversationId: `conv-raphael-${newId}`,
-                senderId: 'contact-raphael',
-                senderName: 'Raphael Rivera Berríos',
-                senderAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=256&q=80',
-                isSenderMe: false,
-                type: 'creative',
-                text: 'Weekly Social Media Creatives ready for review. 3 flyers in single package.',
-                timestamp: 'Just now',
-                isPostable: true,
-                campaignName: 'Weekly Social Media Creatives',
-                platformTarget: 'Instagram, LinkedIn & Facebook',
-                images: [
-                  ONLINE_FLYER_URLS.promoSale,
-                  ONLINE_FLYER_URLS.eventSummit,
-                  ONLINE_FLYER_URLS.autumnPromo
-                ],
-                caption: 'Unified brand narrative across all three channels. Review all 3 flyers together before posting.',
-                scheduledTime: 'Today at 04:00 PM',
-                notes: 'Mark Posted or Not Posted for the entire 3-flyer delivery.'
-              }
-            ]
-          }
-        ]
+        [newId]: [welcomeConv],
+        'user-admin': [adminThread, ...(prev['user-admin'] || [])]
       }));
 
       setNotificationsMap((prev) => ({
@@ -2118,10 +2324,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           buildNotification({
             userId: newId,
             type: 'new_message',
-            title: 'Welcome content ready',
-            description: '3 flyers delivered in Weekly Social Media Creatives awaiting action.',
-            conversationId: `conv-raphael-${newId}`,
-            messageId: `msg-welcome-trio-${newId}`
+            title: 'Welcome to Alfa',
+            description: `Hi ${newUser.name} — your conversation with Admin is ready.`,
+            conversationId: welcomeConv.id,
+            messageId: `msg-welcome-txt-${newId}`
           })
         ]
       }));
@@ -2143,7 +2349,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast('Account created successfully. Please login to continue.', 'success');
       return true;
     },
-    [showToast, users, pendingReferralCode, pushNotification]
+    [showToast, users, pendingReferralCode, pushNotification, language]
   );
 
   const logout = useCallback(() => {
@@ -2158,7 +2364,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (updatedData: Partial<User>) => {
       if (!currentUserId) return;
       setUsers((prev) =>
-        prev.map((u) => (u.id === currentUserId ? { ...u, ...updatedData } : u))
+        prev.map((u) => {
+          if (u.id !== currentUserId) return u;
+          const next = { ...u, ...updatedData } as User & { preferredFlyerCategories?: unknown };
+          delete next.preferredFlyerCategories;
+          return next;
+        })
       );
       showToast('Profile updated successfully', 'success');
     },
@@ -2217,6 +2428,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       email: string;
       accidentType: FlyerCategory;
       notes: string;
+      attachments?: LeadAttachment[];
     }) => {
       if (!currentUser || currentUser.role === 'Admin') return;
       const lead: Lead = {
@@ -2226,6 +2438,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         email: data.email,
         accidentType: data.accidentType,
         notes: data.notes || '',
+        attachments: data.attachments,
         createdByUserId: currentUser.id,
         createdByName: currentUser.name,
         createdAt: new Date().toISOString(),
@@ -2237,64 +2450,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [currentUser, showToast]
   );
 
-  const updateLead = useCallback(
-    (
-      leadId: string,
-      data: {
-        fullName: string;
-        phone: string;
-        email: string;
-        accidentType: FlyerCategory;
-        notes: string;
-      }
-    ) => {
-      if (!currentUser || currentUser.role === 'Admin') return;
-      const existing = leads.find((l) => l.id === leadId);
-      if (!existing || existing.createdByUserId !== currentUser.id) {
-        showToast('Lead not found', 'error');
-        return;
-      }
-      if (isLeadLocked(existing)) {
-        showToast('Lead is locked after 24 hours — edit closed', 'error');
-        return;
-      }
-      setLeads((prev) =>
-        prev.map((l) =>
-          l.id === leadId
-            ? {
-                ...l,
-                fullName: data.fullName,
-                phone: data.phone,
-                email: data.email,
-                accidentType: data.accidentType,
-                notes: data.notes || ''
-              }
-            : l
-        )
-      );
-      showToast('Lead updated successfully', 'success');
-    },
-    [currentUser, leads, showToast]
-  );
-
-  const deleteLead = useCallback(
-    (leadId: string) => {
-      if (!currentUser || currentUser.role === 'Admin') return;
-      const existing = leads.find((l) => l.id === leadId);
-      if (!existing || existing.createdByUserId !== currentUser.id) {
-        showToast('Lead not found', 'error');
-        return;
-      }
-      if (isLeadLocked(existing)) {
-        showToast('Lead is locked after 24 hours — delete closed', 'error');
-        return;
-      }
-      setLeads((prev) => prev.filter((l) => l.id !== leadId));
-      showToast('Lead deleted', 'info');
-    },
-    [currentUser, leads, showToast]
-  );
-
   const updateLeadSubmissionStatus = useCallback(
     (leadId: string, status: LeadSubmissionStatus) => {
       if (!currentUser || currentUser.role !== 'Admin') return;
@@ -2303,8 +2458,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         prev.map((l) => (l.id === leadId ? { ...l, submissionStatus: status } : l))
       );
       if (lead?.createdByUserId) {
-        const statusLabel =
-          status === 'new' ? 'New' : status === 'in_progress' ? 'In Progress' : 'Rejected';
+        const statusLabel = submissionStatusLabel(status, language);
         pushNotification(lead.createdByUserId, {
           type: 'lead_update',
           title: 'Lead status updated',
@@ -2314,7 +2468,184 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       showToast('Submission status updated', 'success');
     },
-    [currentUser, showToast, leads, pushNotification]
+    [currentUser, showToast, leads, pushNotification, language]
+  );
+
+  const otherTicketPartyIds = useCallback(
+    (marketerUserId: string, actorId: string) => {
+      const adminIds = users.filter((u) => u.role === 'Admin').map((u) => u.id);
+      const party = adminIds.includes(actorId) ? [marketerUserId] : adminIds;
+      return party.filter((id) => id && id !== actorId);
+    },
+    [users]
+  );
+
+  const openTicket = useCallback(
+    (ticketId: string) => {
+      if (!currentUser) return;
+      setTickets((prev) =>
+        prev.map((ticket) =>
+          ticket.id === ticketId
+            ? {
+                ...ticket,
+                unreadUserIds: ticket.unreadUserIds.filter((id) => id !== currentUser.id),
+                messages: ticket.messages.map((message) =>
+                  (message.readByUserIds || []).includes(currentUser.id)
+                    ? message
+                    : {
+                        ...message,
+                        readByUserIds: [...(message.readByUserIds || [message.senderId]), currentUser.id]
+                      }
+                )
+              }
+            : ticket
+        )
+      );
+      setActiveTicketId(ticketId);
+      setActiveTab('leads');
+    },
+    [currentUser]
+  );
+
+  const closeTicket = useCallback(() => {
+    setActiveTicketId(null);
+  }, []);
+
+  const createTicketForLead = useCallback(
+    (leadId: string, openingText?: string) => {
+      if (!currentUser) return;
+      const lead = leads.find((item) => item.id === leadId);
+      if (!lead) return;
+      if (currentUser.role !== 'Admin' && lead.createdByUserId !== currentUser.id) return;
+
+      const existing = tickets.find((ticket) => ticket.leadId === leadId);
+      if (existing) {
+        openTicket(existing.id);
+        showToast(`Comments are already open for this lead`, 'success');
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const text = openingText?.trim() || '';
+      const notifyIds = otherTicketPartyIds(lead.createdByUserId, currentUser.id);
+      const ticket: Ticket = {
+        id: `tkt-${Date.now()}`,
+        number: nextTicketNumber(tickets),
+        leadId: lead.id,
+        leadName: lead.fullName,
+        leadPhone: lead.phone,
+        subject: lead.fullName,
+        status: 'open',
+        createdByUserId: currentUser.id,
+        createdByName: currentUser.name,
+        marketerUserId: lead.createdByUserId,
+        marketerName: lead.createdByName,
+        createdAt: now,
+        updatedAt: now,
+        unreadUserIds: notifyIds,
+        messages: text
+          ? [
+              {
+                id: `tmsg-${Date.now()}`,
+                senderId: currentUser.id,
+                senderName: currentUser.name,
+                senderRole: currentUser.role,
+                text,
+                createdAt: now,
+                readByUserIds: [currentUser.id]
+              }
+            ]
+          : []
+      };
+      setTickets((prev) => [ticket, ...prev]);
+      setActiveTicketId(ticket.id);
+      setActiveTab('leads');
+      notifyIds.forEach((userId) => {
+        pushNotification(userId, {
+          type: 'ticket_message',
+          title: `Comments · ${lead.fullName}`,
+          description: `${currentUser.name} started comments for ${lead.fullName}.`,
+          leadId: lead.id,
+          ticketId: ticket.id
+        });
+      });
+      showToast(`Comments started for ${lead.fullName}`, 'success');
+    },
+    [currentUser, leads, tickets, openTicket, otherTicketPartyIds, pushNotification, showToast]
+  );
+
+  const sendTicketMessage = useCallback(
+    (ticketId: string, text: string) => {
+      if (!currentUser) return;
+      const body = text.trim();
+      if (!body) return;
+      const ticket = tickets.find((item) => item.id === ticketId);
+      if (!ticket) return;
+      const allowed =
+        currentUser.role === 'Admin' || currentUser.id === ticket.marketerUserId;
+      if (!allowed) return;
+
+      const now = new Date().toISOString();
+      const notifyIds = otherTicketPartyIds(ticket.marketerUserId, currentUser.id);
+      setTickets((prev) =>
+        prev.map((item) =>
+          item.id === ticketId
+            ? {
+                ...item,
+                updatedAt: now,
+                unreadUserIds: notifyIds,
+                messages: [
+                  ...item.messages,
+                  {
+                    id: `tmsg-${Date.now()}`,
+                    senderId: currentUser.id,
+                    senderName: currentUser.name,
+                    senderRole: currentUser.role,
+                    text: body,
+                    createdAt: now,
+                    readByUserIds: [currentUser.id]
+                  }
+                ]
+              }
+            : item
+        )
+      );
+      notifyIds.forEach((userId) => {
+        pushNotification(userId, {
+          type: 'ticket_message',
+          title: `${ticket.number} · ${ticket.leadName}`,
+          description: `${currentUser.name}: ${body.slice(0, 140)}`,
+          leadId: ticket.leadId,
+          ticketId: ticket.id
+        });
+      });
+    },
+    [currentUser, tickets, otherTicketPartyIds, pushNotification]
+  );
+
+  const updateTicketStatus = useCallback(
+    (ticketId: string, status: TicketStatus) => {
+      if (!currentUser || currentUser.role !== 'Admin') return;
+      const ticket = tickets.find((item) => item.id === ticketId);
+      if (!ticket || ticket.status === status) return;
+      const now = new Date().toISOString();
+      setTickets((prev) =>
+        prev.map((item) =>
+          item.id === ticketId ? { ...item, status, updatedAt: now } : item
+        )
+      );
+      if (ticket.marketerUserId && ticket.marketerUserId !== currentUser.id) {
+        pushNotification(ticket.marketerUserId, {
+          type: 'ticket_message',
+          title: `Comments · ${ticket.leadName}`,
+          description: `${ticket.leadName} is now ${ticketStatusLabel(status)}.`,
+          leadId: ticket.leadId,
+          ticketId: ticket.id
+        });
+      }
+      showToast('Comment status updated', 'success');
+    },
+    [currentUser, tickets, pushNotification, showToast]
   );
 
   return (
@@ -2370,9 +2701,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         pendingMarketerRequestsCount,
         leads,
         addLead,
-        updateLead,
-        deleteLead,
         updateLeadSubmissionStatus,
+        tickets,
+        activeTicketId,
+        openTicket,
+        closeTicket,
+        createTicketForLead,
+        sendTicketMessage,
+        updateTicketStatus,
         notPostedModal,
         openNotPostedModal,
         closeNotPostedModal,
