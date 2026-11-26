@@ -24,6 +24,7 @@ export interface TranslationDict {
   // Language names
   english: string;
   spanish: string;
+  both: string;
   appLanguage: string;
   selectLanguage: string;
 
@@ -227,6 +228,7 @@ const en: TranslationDict = {
 
   english: 'English',
   spanish: 'Spanish (Español)',
+  both: 'Both',
   appLanguage: 'Application Language',
   selectLanguage: 'Select Language',
 
@@ -267,8 +269,8 @@ const en: TranslationDict = {
   cityNameHint: 'Letters only — city name, no numbers.',
   postalCodeHint: 'Exactly 5 digits.',
   phoneDigitsHint: (current, max) => `${current} / ${max} digits`,
-  step1Title: 'Personal profile',
-  step2Title: 'Account & location',
+  step1Title: 'Profile',
+  step2Title: 'Location',
 
   registrationSubmittedTitle: 'Registration Submitted',
   registrationSubmittedDesc: 'Your account has been created and is awaiting admin approval. You\'ll be able to access your workspace once your account is approved.',
@@ -434,6 +436,7 @@ const es: TranslationDict = {
 
   english: 'Inglés (English)',
   spanish: 'Español',
+  both: 'Ambos',
   appLanguage: 'Idioma de la Aplicación',
   selectLanguage: 'Seleccionar Idioma',
 
@@ -474,8 +477,8 @@ const es: TranslationDict = {
   cityNameHint: 'Solo letras — nombre de ciudad, sin números.',
   postalCodeHint: 'Exactamente 5 dígitos.',
   phoneDigitsHint: (current, max) => `${current} / ${max} dígitos`,
-  step1Title: 'Perfil personal',
-  step2Title: 'Cuenta y ubicación',
+  step1Title: 'Perfil',
+  step2Title: 'Ubicación',
 
   registrationSubmittedTitle: 'Registro Enviado',
   registrationSubmittedDesc: 'Tu cuenta ha sido creada y está esperando aprobación de un administrador. Podrás acceder a tu espacio de trabajo una vez aprobada.',

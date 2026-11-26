@@ -246,14 +246,20 @@ export const SignUpView: React.FC = () => {
       nextErrors.state = 'Please select or enter your State / Province.';
     }
 
-    const cityValidation = validateCityName(city);
-    if (!cityValidation.isValid) {
-      nextErrors.city = cityValidation.error;
+    const cityTrimmed = city.trim();
+    if (cityTrimmed) {
+      const cityValidation = validateCityName(cityTrimmed);
+      if (!cityValidation.isValid) {
+        nextErrors.city = cityValidation.error;
+      }
     }
 
-    const postalValidation = validatePostalCode(postalCode);
-    if (!postalValidation.isValid) {
-      nextErrors.postalCode = postalValidation.error;
+    const postalCleaned = sanitizePostalCode(postalCode);
+    if (postalCleaned) {
+      const postalValidation = validatePostalCode(postalCleaned);
+      if (!postalValidation.isValid) {
+        nextErrors.postalCode = postalValidation.error;
+      }
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -285,8 +291,8 @@ export const SignUpView: React.FC = () => {
       country: selectedCountry.name,
       countryCode: selectedCountry.code,
       state: state.trim(),
-      city: city.trim(),
-      postalCode: sanitizePostalCode(postalCode),
+      city: city.trim() || undefined,
+      postalCode: sanitizePostalCode(postalCode) || undefined,
       registeredAt: new Date().toISOString(),
       hasCompletedTour: false,
       completedTourPages: [],
@@ -632,20 +638,47 @@ export const SignUpView: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+              <p className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
                 {t.preferredFlyerLanguage} <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={preferredFlyerLanguage}
-                onChange={(e) =>
-                  setPreferredFlyerLanguage(e.target.value as PreferredFlyerLanguage)
-                }
-                className={`${inputBase} px-3.5 ${inputOk} cursor-pointer`}
-              >
-                <option value="en">English</option>
-                <option value="es">Spanish (Español)</option>
-                <option value="both">Both</option>
-              </select>
+              </p>
+              <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t.preferredFlyerLanguage}>
+                {(
+                  [
+                    { id: 'en' as const, label: t.english },
+                    { id: 'es' as const, label: t.spanish },
+                    { id: 'both' as const, label: t.both }
+                  ]
+                ).map((option) => {
+                  const selected = preferredFlyerLanguage === option.id;
+                  return (
+                    <label
+                      key={option.id}
+                      className={`flex items-center justify-center gap-1.5 min-h-[40px] px-2 py-2 rounded-xl border text-[11px] font-bold cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="preferredFlyerLanguage"
+                        value={option.id}
+                        checked={selected}
+                        onChange={() => setPreferredFlyerLanguage(option.id)}
+                        className="sr-only"
+                      />
+                      <span
+                        className={`w-3 h-3 rounded-full border flex items-center justify-center shrink-0 ${
+                          selected ? 'border-white' : 'border-slate-300'
+                        }`}
+                      >
+                        {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                      </span>
+                      <span className="truncate">{option.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="pt-2 flex items-center justify-between gap-3">
@@ -764,7 +797,8 @@ export const SignUpView: React.FC = () => {
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                  {t.city} <span className="text-rose-500">*</span>
+                  {t.city}{' '}
+                  <span className="text-slate-400 font-normal">({t.optional})</span>
                 </label>
                 <input
                   type="text"
@@ -779,7 +813,8 @@ export const SignUpView: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                  {t.postalCode} <span className="text-rose-500">*</span>
+                  {t.postalCode}{' '}
+                  <span className="text-slate-400 font-normal">({t.optional})</span>
                 </label>
                 <input
                   type="text"

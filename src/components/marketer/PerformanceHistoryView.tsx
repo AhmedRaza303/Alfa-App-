@@ -30,11 +30,11 @@ const pctOf = (count: number, total: number) =>
   total > 0 ? Math.round((count / total) * 100) : 0;
 
 const DATE_RANGES: { key: DateRangeKey; label: string }[] = [
-  { key: 'all', label: 'All time' },
   { key: 'today', label: 'Today' },
   { key: '7d', label: '7 days' },
   { key: '30d', label: '30 days' },
-  { key: 'month', label: 'This month' }
+  { key: 'month', label: 'This month' },
+  { key: 'all', label: 'All time' }
 ];
 
 const startOfDay = (d: Date) => {
@@ -212,13 +212,13 @@ export const PerformanceHistoryView: React.FC = () => {
   const { isExpandedShell } = useShellLayout();
   const ui = L(language);
   const dateRanges = [
-    { key: 'all' as DateRangeKey, label: ui.allTime },
     { key: 'today' as DateRangeKey, label: ui.today },
     { key: '7d' as DateRangeKey, label: ui.days7 },
     { key: '30d' as DateRangeKey, label: ui.days30 },
-    { key: 'month' as DateRangeKey, label: ui.thisMonth }
+    { key: 'month' as DateRangeKey, label: ui.thisMonth },
+    { key: 'all' as DateRangeKey, label: ui.allTime }
   ];
-  const [dateRange, setDateRange] = useState<DateRangeKey>('all');
+  const [dateRange, setDateRange] = useState<DateRangeKey>('today');
 
   const data = useMemo(() => {
     const { from, to } = rangeBounds(dateRange);

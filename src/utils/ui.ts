@@ -33,6 +33,7 @@ function copy(es: boolean) {
       ? 'Opcional · varios archivos · JPG, PNG, WEBP o PDF · máx. 5MB'
       : 'Optional · multiple files · JPG, PNG, WEBP, or PDF · max 5MB each',
     viewAttachments: es ? 'Ver adjuntos' : 'View attachments',
+    viewMore: es ? 'Ver más' : 'View more',
     submissionStatus: es ? 'Estado de envío' : 'Submission status',
     comments: es ? 'Comentarios' : 'Comments',
     addComments: es ? 'Agregar comentarios' : 'Add comments',
@@ -49,6 +50,14 @@ function copy(es: boolean) {
     commentOn: es ? 'Comentar sobre' : 'Comment on',
     read: es ? 'leídos' : 'read',
     unread: es ? 'no leídos' : 'unread',
+    newComments: (count: number) =>
+      es
+        ? count === 1
+          ? '1 comentario nuevo'
+          : `${count} comentarios nuevos`
+        : count === 1
+          ? '1 new comment'
+          : `${count} new comments`,
     back: es ? 'Atrás' : 'Back',
     cancel: es ? 'Cancelar' : 'Cancel',
     close: es ? 'Cerrar' : 'Close',
@@ -106,7 +115,7 @@ function copy(es: boolean) {
     notifRevision: es ? 'Necesita revisión' : 'Need Revision',
     notifReminder: es ? 'Recordatorio' : 'Reminder',
     notifAlert: es ? 'Alerta' : 'Alert',
-    period: es ? 'Periodo' : 'Period',
+    period: es ? 'Duración' : 'Duration',
     allTime: es ? 'Todo' : 'All time',
     today: es ? 'Hoy' : 'Today',
     days7: es ? '7 días' : '7 days',
@@ -188,7 +197,10 @@ const PHRASES: [string, string][] = [
   ['Sarah delivered VIP Early Access Flyer awaiting posting decision.', 'Sarah entregó el folleto VIP en espera de decisión de publicación.'],
   ['Lead status updated', 'Estado del lead actualizado'],
   ['Comments started for', 'Comentarios iniciados para'],
+  ['Lead comment', 'Comentario del lead'],
   ['started comments for', 'inició comentarios para'],
+  ['sent an attachment', 'envió un adjunto'],
+  ['sent 1 attachment', 'envió 1 adjunto'],
   ['Content Marked as Posted', 'Contenido marcado como publicado'],
   ['Content Verified as Posted', 'Contenido verificado como publicado'],
   ['Marked Need Revision', 'Marcado: necesita revisión'],

@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { useShellLayout } from '../../context/ShellLayoutContext';
 import { FlyerCategory, Lead, LeadAttachment, LeadSubmissionStatus, Ticket } from '../../types';
 import { FLYER_CATEGORIES, getFlyerCategoryLabel, isLeadType } from '../../utils/flyerCategories';
-import { LEAD_SUBMISSION_STATUSES, submissionStatusLabel } from '../../utils/leads';
+import { LEAD_SUBMISSION_STATUSES, submissionStatusChipClass, submissionStatusLabel } from '../../utils/leads';
 import { L } from '../../utils/ui';
 import { commentCounts } from '../../utils/tickets';
 import { TicketList, TicketThread, CommentCounts } from './TicketsPanel';
@@ -19,7 +19,6 @@ import {
   Search,
   Check,
   Paperclip,
-  Eye,
   MessageCircle
 } from 'lucide-react';
 
@@ -43,22 +42,6 @@ const emptyForm: FormState = {
   notes: '',
   attachments: []
 };
-
-function statusChipClass(status: LeadSubmissionStatus | undefined) {
-  switch (status) {
-    case 'in_progress':
-      return 'bg-sky-50 text-sky-800 border-sky-200';
-    case 'qualified':
-      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
-    case 'drop':
-      return 'bg-slate-100 text-slate-600 border-slate-200';
-    case 'rejected':
-      return 'bg-rose-50 text-rose-700 border-rose-200';
-    case 'new':
-    default:
-      return 'bg-amber-50 text-amber-800 border-amber-200';
-  }
-}
 
 export const LeadsView: React.FC = () => {
   const {
@@ -90,6 +73,9 @@ export const LeadsView: React.FC = () => {
   const [ticketReturn, setTicketReturn] = useState<'leads' | 'tickets'>('tickets');
   const [ticketDraftLead, setTicketDraftLead] = useState<Lead | null>(null);
   const [ticketNote, setTicketNote] = useState('');
+  const [ticketFiles, setTicketFiles] = useState<LeadAttachment[]>([]);
+  const [ticketFileError, setTicketFileError] = useState<string | null>(null);
+  const ticketFileRef = useRef<HTMLInputElement>(null);
 
   // Apply accident-type filter deep-linked from Stats
   React.useEffect(() => {
@@ -218,6 +204,31 @@ export const LeadsView: React.FC = () => {
       setForm((f) => ({ ...f, attachments: [...f.attachments, ...loaded] }));
     } catch {
       setErrors((prev) => ({ ...prev, attachments: 'Could not read one of the files.' }));
+    }
+  };
+
+  const addTicketFiles = async (list: FileList | null) => {
+    const files = Array.from(list || []);
+    if (ticketFileRef.current) ticketFileRef.current.value = '';
+    if (files.length === 0) return;
+    const rejected: string[] = [];
+    const accepted: File[] = [];
+    for (const file of files) {
+      if (!LEAD_ATTACHMENT_TYPES.includes(file.type.toLowerCase())) {
+        rejected.push(`${file.name} must be JPG, PNG, WEBP, or PDF.`);
+      } else if (file.size > LEAD_ATTACHMENT_MAX_BYTES) {
+        rejected.push(`${file.name} is larger than 5MB.`);
+      } else {
+        accepted.push(file);
+      }
+    }
+    setTicketFileError(rejected[0] || null);
+    if (accepted.length === 0) return;
+    try {
+      const loaded = await Promise.all(accepted.map(readAttachment));
+      setTicketFiles((prev) => [...prev, ...loaded]);
+    } catch {
+      setTicketFileError('Could not read one of the files.');
     }
   };
 
@@ -356,9 +367,12 @@ export const LeadsView: React.FC = () => {
             }}
           />
         ) : (
-        <section className="space-y-2" data-tour="leads-list">
+        <section
+          className={`grid gap-3 ${isExpandedShell ? 'grid-cols-2' : 'grid-cols-1'}`}
+          data-tour="leads-list"
+        >
           {visibleLeads.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center px-4">
+            <div className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center px-4">
               <ClipboardList className="w-8 h-8 text-slate-300 mx-auto mb-2" />
               <p className="text-xs font-bold text-slate-700">{ui.noLeads}</p>
               <p className="text-[11px] text-slate-400 mt-1">
@@ -386,6 +400,8 @@ export const LeadsView: React.FC = () => {
                 onStatusChange={(status) => updateLeadSubmissionStatus(lead.id, status)}
                 onGenerate={() => {
                   setTicketNote('');
+                  setTicketFiles([]);
+                  setTicketFileError(null);
                   setTicketDraftLead(lead);
                 }}
                 onOpenTicket={(ticketId) => {
@@ -596,7 +612,14 @@ export const LeadsView: React.FC = () => {
 
       {ticketDraftLead && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="fixed inset-0" onClick={() => setTicketDraftLead(null)} />
+          <div
+            className="fixed inset-0"
+            onClick={() => {
+              setTicketDraftLead(null);
+              setTicketFiles([]);
+              setTicketFileError(null);
+            }}
+          />
           <div className="relative w-full max-w-md bg-white border border-slate-200 shadow-2xl z-10 rounded-t-3xl sm:rounded-3xl p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -607,7 +630,11 @@ export const LeadsView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setTicketDraftLead(null)}
+                onClick={() => {
+                  setTicketDraftLead(null);
+                  setTicketFiles([]);
+                  setTicketFileError(null);
+                }}
                 className="w-8 h-8 rounded-xl text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
                 aria-label="Close"
               >
@@ -621,10 +648,54 @@ export const LeadsView: React.FC = () => {
               placeholder={ui.firstComment}
               className="w-full resize-none bg-slate-50 border border-slate-200 rounded-xl text-xs px-3 py-2 outline-none focus:bg-white focus:border-blue-400"
             />
+            <input
+              ref={ticketFileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              multiple
+              className="hidden"
+              onChange={(e) => void addTicketFiles(e.target.files)}
+            />
+            {ticketFileError && (
+              <p className="text-[11px] font-semibold text-rose-600">{ticketFileError}</p>
+            )}
+            {ticketFiles.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {ticketFiles.map((file, index) => (
+                  <span
+                    key={`${index}-${file.fileName}`}
+                    className="inline-flex items-center gap-1 max-w-full px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-semibold text-slate-700"
+                  >
+                    <Paperclip className="w-3 h-3 shrink-0 text-slate-400" />
+                    <span className="truncate">{file.fileName}</span>
+                    <button
+                      type="button"
+                      onClick={() => setTicketFiles((prev) => prev.filter((_, item) => item !== index))}
+                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                      aria-label="Remove attachment"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setTicketDraftLead(null)}
+                onClick={() => ticketFileRef.current?.click()}
+                className="mr-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <Paperclip className="w-3.5 h-3.5" />
+                {ui.attachments}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTicketDraftLead(null);
+                  setTicketFiles([]);
+                  setTicketFileError(null);
+                }}
                 className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 {ui.cancel}
@@ -634,9 +705,13 @@ export const LeadsView: React.FC = () => {
                 onClick={() => {
                   const leadId = ticketDraftLead.id;
                   const note = ticketNote;
+                  const files = ticketFiles;
                   setTicketReturn('leads');
                   setTicketDraftLead(null);
-                  createTicketForLead(leadId, note);
+                  setTicketNote('');
+                  setTicketFiles([]);
+                  setTicketFileError(null);
+                  createTicketForLead(leadId, note, files);
                 }}
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
               >
@@ -710,6 +785,14 @@ function LeadCard({
   const imageFiles = attachments.filter((file) => file.mimeType.startsWith('image/'));
   const visibleAttachments = attachments.slice(0, 3);
   const hiddenCount = Math.max(0, attachments.length - visibleAttachments.length);
+  const initials = lead.fullName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'L';
+  const lastComment = ticket?.messages[ticket.messages.length - 1];
+  const counts = ticket ? commentCounts(ticket, currentUser?.id || '') : null;
 
   const openAttachmentPreview = (file?: LeadAttachment) => {
     if (imageFiles.length > 0) {
@@ -729,18 +812,26 @@ function LeadCard({
   };
 
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-sm font-bold text-slate-900 truncate">{lead.fullName}</h3>
-          <div className="flex flex-wrap items-center gap-1 mt-1">
-            {isLeadType(lead.accidentType) && (
-              <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100">
-                {getFlyerCategoryLabel(lead.accidentType, language)}
-              </span>
-            )}
+    <article className="h-full rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs flex flex-col gap-2.5">
+      <div className="flex items-start gap-2.5">
+        <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold flex items-center justify-center shrink-0">
+          {initials}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 truncate">{lead.fullName}</h3>
+              <p className="text-[10px] font-medium text-slate-400 mt-0.5">
+                {new Date(lead.createdAt).toLocaleString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit'
+                })}
+              </p>
+            </div>
             <span
-              className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${statusChipClass(
+              className={`shrink-0 inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${submissionStatusChipClass(
                 status
               )}`}
             >
@@ -749,6 +840,12 @@ function LeadCard({
           </div>
         </div>
       </div>
+
+      {isLeadType(lead.accidentType) && (
+        <span className="self-start inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100">
+          {getFlyerCategoryLabel(lead.accidentType, language)}
+        </span>
+      )}
 
       <div className="space-y-1.5 text-xs">
         <p className="flex items-center gap-2 text-slate-700">
@@ -760,49 +857,38 @@ function LeadCard({
           <span className="font-semibold truncate">{lead.email}</span>
         </p>
         {lead.notes && (
-          <p className="flex items-start gap-2 text-slate-600">
-            <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-            <span className="leading-relaxed">{lead.notes}</span>
+          <p className="rounded-xl bg-slate-50 border border-slate-100 px-2.5 py-2 text-[11px] text-slate-600 leading-relaxed">
+            {lead.notes}
           </p>
         )}
         {attachments.length > 0 && (
-          <div className="space-y-2 pt-0.5">
-            <div className="flex flex-wrap gap-1.5">
-              {visibleAttachments.map((file, index) => {
-                const showMore = index === visibleAttachments.length - 1 && hiddenCount > 0;
-                const isImage = file.mimeType.startsWith('image/');
-                return (
-                  <button
-                    key={`${index}-${file.fileName}`}
-                    type="button"
-                    onClick={() => openAttachmentPreview(file)}
-                    className="relative w-16 h-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-pointer"
-                    aria-label="View attachment"
-                  >
-                    {isImage ? (
-                      <img src={file.dataUrl} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="absolute inset-0 flex items-center justify-center text-slate-400">
-                        <FileText className="w-4 h-4" />
-                      </span>
-                    )}
-                    {showMore && (
-                      <span className="absolute inset-0 bg-black/60 flex items-center justify-center text-white text-[11px] font-bold">
-                        +{hiddenCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => openAttachmentPreview()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-semibold cursor-pointer"
-            >
-              <Eye className="w-3.5 h-3.5 text-blue-600" />
-              {cardUi.viewAttachments}
-            </button>
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {visibleAttachments.map((file, index) => {
+              const showMore = index === visibleAttachments.length - 1 && hiddenCount > 0;
+              const isImage = file.mimeType.startsWith('image/');
+              return (
+                <button
+                  key={`${index}-${file.fileName}`}
+                  type="button"
+                  onClick={() => openAttachmentPreview(file)}
+                  className="relative w-12 h-12 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-pointer"
+                  aria-label="View attachment"
+                >
+                  {isImage ? (
+                    <img src={file.dataUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="absolute inset-0 flex items-center justify-center text-slate-400">
+                      <FileText className="w-4 h-4" />
+                    </span>
+                  )}
+                  {showMore && (
+                    <span className="absolute inset-0 bg-black/60 flex items-center justify-center text-white text-[11px] font-bold">
+                      +{hiddenCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -826,40 +912,46 @@ function LeadCard({
         </label>
       )}
 
-      {ticket ? (
-        <button
-          type="button"
-          onClick={() => onOpenTicket(ticket.id)}
-          className="w-full inline-flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-100 text-xs font-bold cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-1.5 min-w-0">
-            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{cardUi.comments} · {ticket.number}</span>
-          </span>
-          <CommentCounts {...commentCounts(ticket, currentUser?.id || '')} />
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={onGenerate}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold cursor-pointer"
-        >
-          <MessageCircle className="w-3.5 h-3.5 text-blue-600" />
-          {cardUi.addComments}
-        </button>
-      )}
-
-      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400 pt-1 border-t border-slate-100">
-        <span>
-          {new Date(lead.createdAt).toLocaleString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-          })}
-        </span>
+      <div className="mt-auto pt-2 border-t border-slate-100">
+        {ticket ? (
+          <button
+            type="button"
+            onClick={() => onOpenTicket(ticket.id)}
+            className="w-full inline-flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {lastComment
+                  ? `${lastComment.senderName}: ${lastComment.text || cardUi.viewAttachments}`
+                  : `${cardUi.comments} · ${ticket.number}`}
+              </span>
+            </span>
+            {counts && counts.unread > 0 ? (
+              <span className="shrink-0 min-w-5 h-5 px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold inline-flex items-center justify-center">
+                {counts.unread}
+              </span>
+            ) : (
+              counts && <CommentCounts total={counts.total} read={counts.read} unread={counts.unread} />
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onGenerate}
+            className="w-full inline-flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <MessageCircle className="w-3.5 h-3.5 text-slate-400" />
+              {cardUi.addComments}
+            </span>
+            <span className="text-slate-300">›</span>
+          </button>
+        )}
         {showOwner && (
-          <span className="font-semibold truncate text-right">{cardUi.by} {lead.createdByName}</span>
+          <p className="mt-1.5 text-[10px] font-semibold text-slate-400 truncate">
+            {cardUi.by} {lead.createdByName}
+          </p>
         )}
       </div>
     </article>

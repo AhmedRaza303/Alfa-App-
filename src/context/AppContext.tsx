@@ -283,8 +283,8 @@ interface AppContextType {
   activeTicketId: string | null;
   openTicket: (ticketId: string) => void;
   closeTicket: () => void;
-  createTicketForLead: (leadId: string, openingText?: string) => void;
-  sendTicketMessage: (ticketId: string, text: string) => void;
+  createTicketForLead: (leadId: string, openingText?: string, attachments?: LeadAttachment[]) => void;
+  sendTicketMessage: (ticketId: string, text: string, attachments?: LeadAttachment[]) => void;
   updateTicketStatus: (ticketId: string, status: TicketStatus) => void;
 
   // Modal for Not Posted
@@ -2483,13 +2483,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const openTicket = useCallback(
     (ticketId: string) => {
       if (!currentUser) return;
+      const ticket = tickets.find((item) => item.id === ticketId);
+      const unreadIds =
+        ticket?.messages
+          .filter(
+            (message) =>
+              message.senderId !== currentUser.id &&
+              !(message.readByUserIds || []).includes(currentUser.id)
+          )
+          .map((message) => message.id) || [];
+      try {
+        sessionStorage.setItem(`mp_comment_new_${ticketId}`, JSON.stringify(unreadIds));
+      } catch {
+        /* private mode */
+      }
       setTickets((prev) =>
-        prev.map((ticket) =>
-          ticket.id === ticketId
+        prev.map((item) =>
+          item.id === ticketId
             ? {
-                ...ticket,
-                unreadUserIds: ticket.unreadUserIds.filter((id) => id !== currentUser.id),
-                messages: ticket.messages.map((message) =>
+                ...item,
+                unreadUserIds: item.unreadUserIds.filter((id) => id !== currentUser.id),
+                messages: item.messages.map((message) =>
                   (message.readByUserIds || []).includes(currentUser.id)
                     ? message
                     : {
@@ -2498,13 +2512,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                       }
                 )
               }
-            : ticket
+            : item
         )
       );
       setActiveTicketId(ticketId);
       setActiveTab('leads');
     },
-    [currentUser]
+    [currentUser, tickets]
   );
 
   const closeTicket = useCallback(() => {
@@ -2512,7 +2526,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const createTicketForLead = useCallback(
-    (leadId: string, openingText?: string) => {
+    (leadId: string, openingText?: string, attachments?: LeadAttachment[]) => {
       if (!currentUser) return;
       const lead = leads.find((item) => item.id === leadId);
       if (!lead) return;
@@ -2527,6 +2541,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const now = new Date().toISOString();
       const text = openingText?.trim() || '';
+      const files = attachments?.filter((file) => file.dataUrl) || [];
       const notifyIds = otherTicketPartyIds(lead.createdByUserId, currentUser.id);
       const ticket: Ticket = {
         id: `tkt-${Date.now()}`,
@@ -2543,19 +2558,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdAt: now,
         updatedAt: now,
         unreadUserIds: notifyIds,
-        messages: text
-          ? [
-              {
-                id: `tmsg-${Date.now()}`,
-                senderId: currentUser.id,
-                senderName: currentUser.name,
-                senderRole: currentUser.role,
-                text,
-                createdAt: now,
-                readByUserIds: [currentUser.id]
-              }
-            ]
-          : []
+        messages:
+          text || files.length > 0
+            ? [
+                {
+                  id: `tmsg-${Date.now()}`,
+                  senderId: currentUser.id,
+                  senderName: currentUser.name,
+                  senderRole: currentUser.role,
+                  text,
+                  createdAt: now,
+                  readByUserIds: [currentUser.id],
+                  attachments: files.length > 0 ? files : undefined
+                }
+              ]
+            : []
       };
       setTickets((prev) => [ticket, ...prev]);
       setActiveTicketId(ticket.id);
@@ -2563,8 +2580,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notifyIds.forEach((userId) => {
         pushNotification(userId, {
           type: 'ticket_message',
-          title: `Comments · ${lead.fullName}`,
-          description: `${currentUser.name} started comments for ${lead.fullName}.`,
+          title: `Lead comment · ${lead.fullName}`,
+          description: text
+            ? `${currentUser.name}: ${text.slice(0, 140)}`
+            : files.length > 0
+              ? `${currentUser.name} sent ${files.length} attachment${files.length === 1 ? '' : 's'} on ${lead.fullName}.`
+              : `${currentUser.name} started comments for ${lead.fullName}.`,
           leadId: lead.id,
           ticketId: ticket.id
         });
@@ -2575,10 +2596,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const sendTicketMessage = useCallback(
-    (ticketId: string, text: string) => {
+    (ticketId: string, text: string, attachments?: LeadAttachment[]) => {
       if (!currentUser) return;
       const body = text.trim();
-      if (!body) return;
+      const files = attachments?.filter((file) => file.dataUrl) || [];
+      if (!body && files.length === 0) return;
       const ticket = tickets.find((item) => item.id === ticketId);
       if (!ticket) return;
       const allowed =
@@ -2587,6 +2609,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const now = new Date().toISOString();
       const notifyIds = otherTicketPartyIds(ticket.marketerUserId, currentUser.id);
+      const preview = body
+        ? `${currentUser.name}: ${body.slice(0, 140)}`
+        : `${currentUser.name} sent ${files.length} attachment${files.length === 1 ? '' : 's'} on ${ticket.leadName}.`;
       setTickets((prev) =>
         prev.map((item) =>
           item.id === ticketId
@@ -2603,7 +2628,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     senderRole: currentUser.role,
                     text: body,
                     createdAt: now,
-                    readByUserIds: [currentUser.id]
+                    readByUserIds: [currentUser.id],
+                    attachments: files.length > 0 ? files : undefined
                   }
                 ]
               }
@@ -2613,14 +2639,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notifyIds.forEach((userId) => {
         pushNotification(userId, {
           type: 'ticket_message',
-          title: `${ticket.number} · ${ticket.leadName}`,
-          description: `${currentUser.name}: ${body.slice(0, 140)}`,
+          title: `Lead comment · ${ticket.leadName}`,
+          description: preview,
           leadId: ticket.leadId,
           ticketId: ticket.id
         });
       });
+      showToast('Lead comment sent', 'success');
     },
-    [currentUser, tickets, otherTicketPartyIds, pushNotification]
+    [currentUser, tickets, otherTicketPartyIds, pushNotification, showToast]
   );
 
   const updateTicketStatus = useCallback(

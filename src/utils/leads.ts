@@ -19,6 +19,22 @@ export function submissionStatusLabel(
   return L(lang).status[status || 'new'];
 }
 
+export function submissionStatusChipClass(status: LeadSubmissionStatus | undefined) {
+  switch (status) {
+    case 'in_progress':
+      return 'bg-sky-50 text-sky-800 border-sky-200';
+    case 'qualified':
+      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    case 'drop':
+      return 'bg-slate-100 text-slate-600 border-slate-200';
+    case 'rejected':
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    case 'new':
+    default:
+      return 'bg-amber-50 text-amber-800 border-amber-200';
+  }
+}
+
 export function normalizeLead(lead: Lead): Lead {
   const stored = lead as Lead & { attachment?: LeadAttachment };
   const attachments =

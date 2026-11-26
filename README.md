@@ -136,23 +136,23 @@ Admin reviews request → Approve / Reject
 
 **Screen:** `SignUpView` — 2 wizard steps.
 
-#### Step 1 — Personal profile
+#### Step 1 — Profile
 
 1. Open app → **Sign Up** (from Login).
 2. Upload profile photo (optional; JPG/PNG/WEBP, max 5MB).
 3. Enter **Name** (required, min 2 chars).
 4. Enter **Instagram** handle (optional).
-5. Select **Preferred Flyer Language** (`en` / `es` / `both`).
+5. Choose **Preferred Flyer Language** with the radio buttons (English, Spanish, or Both). One stays selected.
 6. Tap **Continue**.
 
-#### Step 2 — Account & location
+#### Step 2 — Location
 
 1. Enter **Email** + **Password** (min 8 chars, letter + number).
 2. Select **Country** (syncs phone dial code).
 3. Enter **Phone** (digit limit is country-aware via `libphonenumber-js`).
 4. Select / enter **State / Province**.
-5. Enter **City** (letters only — no numbers).
-6. Enter **Postal Code** (exactly **6 digits**).
+5. Enter **City** (optional; letters only if filled).
+6. Enter **Postal Code** (optional; exactly **5 digits** if filled).
 7. Tap **Sign Up**.
 
 **Result:**

@@ -96,6 +96,8 @@ export interface TicketMessage {
   createdAt: string;
   /** Users who have already seen this comment */
   readByUserIds?: string[];
+  /** Photos or PDFs attached to this comment */
+  attachments?: LeadAttachment[];
 }
 
 export interface Ticket {
